@@ -54,6 +54,9 @@ struct LibraryView: View {
                     NotConnectedView(text: app.connected
                                      ? "Библиотека пуста. Потяните вниз или нажмите «Обновить»."
                                      : "Подключитесь к PS4 на вкладке «Главная», чтобы увидеть игры.")
+                    if !app.libraryStatus.isEmpty {
+                        Text(app.libraryStatus).font(.footnote).foregroundColor(app.theme.warn).multilineTextAlignment(.center)
+                    }
                 } else {
                     Text("\(filtered.count) шт.").font(.caption).foregroundColor(app.theme.muted)
                         .frame(maxWidth: .infinity, alignment: .leading)
