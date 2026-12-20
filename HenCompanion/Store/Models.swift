@@ -1,0 +1,191 @@
+import SwiftUI
+
+enum Paths {
+    static var caches: URL {
+        FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+    }
+    static var support: URL {
+        let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }
+    static var documents: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+    static func dir(_ base: URL, _ name: String) -> URL {
+        let u = base.appendingPathComponent(name, isDirectory: true)
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }
+}
+
+struct GameTitle: Codable, Identifiable, Hashable {
+    var id: String
+    var name: String
+    var category: String = ""
+    var version: String = ""
+    var sizeBytes: Int64 = 0
+    var patchSizeBytes: Int64 = 0
+    var dlcSizeBytes: Int64 = 0
+    var dlcCount: Int = 0
+    var dbSizeBytes: Int64 = -1
+    var isApp: Bool = false
+    var order: Int = 0
+    var sizeVersion: Int = 0
+
+    var measuredSize: Int64 { max(0, sizeBytes) + max(0, patchSizeBytes) + max(0, dlcSizeBytes) }
+    var displaySize: Int64 { max(measuredSize, dbSizeBytes) }
+}
+
+struct Capture: Identifiable, Hashable {
+    var remotePath: String
+    var name: String
+    var size: Int64
+    var video: Bool
+    var dateLabel: String
+    var gameId: String
+    var id: String { remotePath }
+
+    /// Имя игры из имени файла «Игра_20261127105818.jpg».
+    var gameFromName: String {
+        if let m = name.regexMatch("^(.*)_(\\d{14})"), m.count > 1 { return m[1] }
+        return ""
+    }
+
+    var date: Date? {
+        if let m = name.regexMatch("_(\\d{14})"), m.count > 1 {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.dateFormat = "yyyyMMddHHmmss"
+            return f.date(from: m[1])
+        }
+        return nil
+    }
+}
+
+struct ModItem: Identifiable, Hashable {
+    var kind: String       // plugins | cheats | patches
+    var name: String
+    var path: String
+    var root: String
+    var size: Int64
+    var enabled: Bool
+    var titleId: String
+    var id: String { path }
+}
+
+struct ModGroup: Identifiable {
+    var key: String
+    var kind: String
+    var name: String
+    var subtitle: String
+    var items: [ModItem]
+    var id: String { key }
+    var allEnabled: Bool { items.allSatisfy { $0.enabled } }
+}
+
+struct LogEntry: Codable, Identifiable {
+    var id = UUID()
+    var time: Date
+    var tag: String
+    var text: String
+}
+
+struct FileNode: Identifiable, Hashable {
+    var name: String
+    var path: String
+    var directory: Bool
+    var link: Bool
+    var size: Int64
+    var dateLabel: String
+    var id: String { path }
+}
+
+func formatBytes(_ b: Int64) -> String {
+    if b < 0 { return "—" }
+    let f = ByteCountFormatter()
+    f.countStyle = .file
+    f.allowedUnits = [.useBytes, .useKB, .useMB, .useGB, .useTB]
+    return f.string(fromByteCount: b)
+}
+
+func formatDuration(_ seconds: Int64) -> String {
+    if seconds < 0 { return "—" }
+    let d = seconds / 86400, h = (seconds % 86400) / 3600, m = (seconds % 3600) / 60
+    if d > 0 { return "\(d) д \(h) ч" }
+    if h > 0 { return "\(h) ч \(m) мин" }
+    return "\(m) мин"
+}
+
+func joinPath(_ dir: String, _ name: String) -> String {
+    dir.hasSuffix("/") ? dir + name : dir + "/" + name
+}
+
+func parentPath(_ path: String) -> String {
+    if path == "/" || path.isEmpty { return "/" }
+    guard let idx = path.lastIndex(of: "/") else { return "/" }
+    let p = String(path[path.startIndex..<idx])
+    return p.isEmpty ? "/" : p
+}
+
+func isCriticalPath(_ path: String) -> Bool {
+    let p = path.lowercased()
+    return p == "/" || p.hasPrefix("/system") || p.hasPrefix("/mnt") || p.hasPrefix("/dev") || p.hasPrefix("/proc")
+}
+
+func isBlockedDelete(_ path: String) -> Bool {
+    let p = path.lowercased()
+    return ["/", "/system", "/system_data", "/user", "/data", "/mnt", "/user/home", "/user/app"].contains(p)
+}
+
+// MARK: Тема
+
+enum ThemeKind: String, CaseIterable, Identifiable {
+    case ps5, ps4, vice
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .ps5: return "PS5 — электрик-синий"
+        case .ps4: return "PS4 — минимализм"
+        case .vice: return "Vice Neon"
+        }
+    }
+}
+
+struct Theme {
+    var bg: Color
+    var card: Color
+    var accent: Color
+    var text: Color
+    var muted: Color
+    var good: Color
+    var bad: Color
+    var warn: Color
+
+    static func make(_ k: ThemeKind) -> Theme {
+        switch k {
+        case .ps5:
+            return Theme(bg: Color(hex: 0x070B16), card: Color(hex: 0x111A31), accent: Color(hex: 0x2F80FF),
+                         text: .white, muted: Color(hex: 0x8D9AB8), good: Color(hex: 0x2ED573),
+                         bad: Color(hex: 0xFF5A5F), warn: Color(hex: 0xFFB020))
+        case .ps4:
+            return Theme(bg: Color(hex: 0x101114), card: Color(hex: 0x1B1D22), accent: Color(hex: 0x0070D1),
+                         text: .white, muted: Color(hex: 0x9AA0AA), good: Color(hex: 0x3DDC84),
+                         bad: Color(hex: 0xE5484D), warn: Color(hex: 0xF5A524))
+        case .vice:
+            return Theme(bg: Color(hex: 0x0E0824), card: Color(hex: 0x1C1040), accent: Color(hex: 0xFF2E93),
+                         text: .white, muted: Color(hex: 0xA79BD0), good: Color(hex: 0x00E5A8),
+                         bad: Color(hex: 0xFF4D6D), warn: Color(hex: 0xFFD166))
+        }
+    }
+}
+
+extension Color {
+    init(hex: UInt32) {
+        self.init(.sRGB,
+                  red: Double((hex >> 16) & 0xFF) / 255.0,
+                  green: Double((hex >> 8) & 0xFF) / 255.0,
+                  blue: Double(hex & 0xFF) / 255.0,
+                  opacity: 1)
+    }
+}

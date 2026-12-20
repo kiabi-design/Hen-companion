@@ -1,0 +1,172 @@
+import SwiftUI
+import UIKit
+
+struct Card<Content: View>: View {
+    @EnvironmentObject var app: AppModel
+    let content: Content
+    init(@ViewBuilder _ content: () -> Content) { self.content = content() }
+    var body: some View {
+        content
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(app.theme.card)
+            .cornerRadius(16)
+    }
+}
+
+struct SectionTitle: View {
+    @EnvironmentObject var app: AppModel
+    let text: String
+    init(_ t: String) { text = t }
+    var body: some View {
+        Text(text.uppercased())
+            .font(.caption.weight(.semibold))
+            .foregroundColor(app.theme.muted)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.top, 6)
+    }
+}
+
+struct PrimaryButton: View {
+    @EnvironmentObject var app: AppModel
+    let title: String
+    var icon: String? = nil
+    var destructive = false
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let i = icon { Image(systemName: i) }
+                Text(title).fontWeight(.semibold)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 11)
+            .background(destructive ? app.theme.bad : app.theme.accent)
+            .foregroundColor(.white)
+            .cornerRadius(12)
+        }
+    }
+}
+
+struct SecondaryButton: View {
+    @EnvironmentObject var app: AppModel
+    let title: String
+    var icon: String? = nil
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let i = icon { Image(systemName: i) }
+                Text(title).fontWeight(.medium)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 11)
+            .background(app.theme.bg.opacity(0.6))
+            .foregroundColor(app.theme.accent)
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(app.theme.accent.opacity(0.6), lineWidth: 1))
+            .cornerRadius(12)
+        }
+    }
+}
+
+struct StatusDot: View {
+    let color: Color
+    var body: some View {
+        Circle().fill(color).frame(width: 10, height: 10)
+    }
+}
+
+struct KeyValueRow: View {
+    @EnvironmentObject var app: AppModel
+    let key: String
+    let value: String
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(key).foregroundColor(app.theme.muted)
+            Spacer(minLength: 12)
+            Text(value).foregroundColor(app.theme.text).multilineTextAlignment(.trailing)
+        }
+        .font(.subheadline)
+    }
+}
+
+enum CoverCache {
+    static let cache = NSCache<NSString, UIImage>()
+    static func image(_ id: String) -> UIImage? {
+        let key = id as NSString
+        if let i = cache.object(forKey: key) { return i }
+        let url = ConsoleService.coverURL(id)
+        if let img = UIImage(contentsOfFile: url.path) {
+            cache.setObject(img, forKey: key)
+            return img
+        }
+        return nil
+    }
+    static func clear() { cache.removeAllObjects() }
+}
+
+struct CoverView: View {
+    @EnvironmentObject var app: AppModel
+    let id: String
+    var body: some View {
+        let _ = app.coverVersion
+        ZStack {
+            app.theme.card
+            if let img = CoverCache.image(id) {
+                Image(uiImage: img).resizable().scaledToFill()
+            } else {
+                Image(systemName: "gamecontroller.fill").font(.title2).foregroundColor(app.theme.muted)
+            }
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .clipped()
+    }
+}
+
+struct ShareItem: Identifiable {
+    let id = UUID()
+    let items: [Any]
+}
+
+struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}
+
+struct ToastOverlay: View {
+    @EnvironmentObject var app: AppModel
+    var body: some View {
+        VStack {
+            Spacer()
+            if let t = app.toast {
+                Text(t)
+                    .font(.subheadline)
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(Color.black.opacity(0.85))
+                    .cornerRadius(20)
+                    .padding(.bottom, 70)
+                    .padding(.horizontal, 20)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: app.toast)
+        .allowsHitTesting(false)
+    }
+}
+
+struct NotConnectedView: View {
+    @EnvironmentObject var app: AppModel
+    let text: String
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "wifi.slash").font(.largeTitle).foregroundColor(app.theme.muted)
+            Text(text).foregroundColor(app.theme.muted).multilineTextAlignment(.center)
+        }
+        .padding(30)
+        .frame(maxWidth: .infinity)
+    }
+}
