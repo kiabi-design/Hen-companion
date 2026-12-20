@@ -279,6 +279,17 @@ enum ConsoleService {
 
         let appDb = readAppDb(ftp, diag: &diag)
 
+        // Лицензионные и прочие тайтлы, у которых нет папки в /user/app
+        // (удалённые данные, внешний диск, установка до взлома): берём из appmeta и app.db.
+        let installedIds = Set(ids)
+        addIds("/user/appmeta")
+        for k in appDb.keys.sorted() where k.regexTest("^[A-Z]{4}[0-9]{5}$") && !ids.contains(k) {
+            let c = (appDb[k]?.category ?? "").lowercased()
+            if c == "ac" || c == "gp" { continue }
+            ids.append(k)
+        }
+        diag += "после объединения с appmeta и app.db: \(ids.count) (из них без папки в /user/app: \(ids.count - installedIds.count))\n"
+
         var patchIds = Set<String>()
         for root in ["/user/patch", "/mnt/ext0/user/patch"] {
             if let names = try? ftp.listNames(root) {
@@ -356,6 +367,7 @@ enum ConsoleService {
                 fetchCover(ftp, id)
                 measureSizes(ftp, &g, patchIds: patchIds, addcontIds: addcontIds, meta: meta)
             }
+            g.dbOnly = installedIds.contains(id) ? nil : true
             found.append(g)
             done += 1
             progress(done, ids.count)

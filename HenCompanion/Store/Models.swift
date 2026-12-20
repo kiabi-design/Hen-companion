@@ -32,6 +32,8 @@ struct GameTitle: Codable, Identifiable, Hashable {
     var isApp: Bool = false
     var order: Int = 0
     var sizeVersion: Int = 0
+    /// Запись есть в базе консоли, но папки игры в /user/app нет.
+    var dbOnly: Bool? = nil
 
     var measuredSize: Int64 { max(0, sizeBytes) + max(0, patchSizeBytes) + max(0, dlcSizeBytes) }
     var displaySize: Int64 { max(measuredSize, dbSizeBytes) }
