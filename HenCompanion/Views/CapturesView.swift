@@ -66,6 +66,34 @@ struct CaptureCell: View {
 }
 
 @MainActor
+final class VideoStreamModel: ObservableObject {
+    @Published var url: URL?
+    @Published var error = ""
+    private var proxy: VideoProxy?
+
+    func start(ip: String, capture: Capture) async {
+        var size = capture.size
+        if size <= 0 {
+            size = (try? await runBlocking {
+                let f = FtpClient(host: ip)
+                try f.connect()
+                defer { f.close() }
+                return f.size(capture.remotePath)
+            }) ?? -1
+        }
+        if size <= 0 { error = "Не удалось узнать размер видео"; return }
+        let p = VideoProxy(ip: ip, remotePath: capture.remotePath, size: size)
+        do {
+            try p.start()
+            proxy = p
+            url = p.url
+        } catch { self.error = shortError(error) }
+    }
+
+    func stop() { proxy?.stop(); proxy = nil }
+}
+
+@MainActor
 final class CaptureLoader: ObservableObject {
     @Published var progress = 0.0
     @Published var url: URL?
@@ -94,18 +122,26 @@ struct CaptureViewer: View {
     @Environment(\.dismiss) private var dismiss
     let capture: Capture
     @StateObject private var loader = CaptureLoader()
+    @StateObject private var stream = VideoStreamModel()
+    @State private var downloading = false
     @State private var player: AVPlayer?
     @State private var image: UIImage?
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if let u = loader.url {
-                if capture.video {
+            if capture.video {
+                if let su = stream.url {
                     VideoPlayer(player: player)
-                        .onAppear { player = AVPlayer(url: u); player?.play() }
+                        .onAppear { player = AVPlayer(url: su); player?.play() }
                         .onDisappear { player?.pause() }
-                } else if let img = image {
+                } else if !stream.error.isEmpty {
+                    Text(stream.error).foregroundColor(.red).padding()
+                } else {
+                    ProgressView().tint(.white)
+                }
+            } else if let u = loader.url {
+                if let img = image {
                     ZoomableImage(image: img)
                 } else {
                     ProgressView().onAppear { image = UIImage(contentsOfFile: u.path) }
@@ -120,10 +156,19 @@ struct CaptureViewer: View {
             }
             VStack {
                 HStack {
-                    Button { loader.stop(); dismiss() } label: {
+                    Button { loader.stop(); stream.stop(); player?.pause(); dismiss() } label: {
                         Image(systemName: "xmark.circle.fill").font(.title).foregroundColor(.white)
                     }
                     Spacer()
+                    if capture.video && loader.url == nil {
+                        Button {
+                            downloading = true
+                            Task { await loader.load(ip: app.ip, capture: capture) }
+                        } label: {
+                            if downloading { ProgressView(value: loader.progress).tint(.white).frame(width: 40) }
+                            else { Image(systemName: "arrow.down.circle").font(.title2).foregroundColor(.white) }
+                        }
+                    }
                     if let u = loader.url {
                         Button { saveToPhotos(u) } label: {
                             Image(systemName: "square.and.arrow.down").font(.title2).foregroundColor(.white)
@@ -136,7 +181,11 @@ struct CaptureViewer: View {
                 Text(app.captureTitle(capture)).foregroundColor(.white.opacity(0.8)).font(.footnote).padding()
             }
         }
-        .task { await loader.load(ip: app.ip, capture: capture) }
+        .task {
+            if capture.video { await stream.start(ip: app.ip, capture: capture) }
+            else { await loader.load(ip: app.ip, capture: capture) }
+        }
+        .onDisappear { stream.stop(); player?.pause() }
     }
 
     private func saveToPhotos(_ url: URL) {
