@@ -131,7 +131,8 @@ final class FtpClient {
         data.close()
         _ = try? readReply()
         let text = String(decoding: all, as: UTF8.self)
-        return text.split(whereSeparator: { $0 == "\n" || $0 == "\r" })
+        // "\r\n" в Swift — один Character, поэтому делим по isNewline.
+        return text.split(whereSeparator: { $0.isNewline })
             .map { String($0) }
             .filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
