@@ -11,6 +11,7 @@ struct HomeView: View {
                 connectionCard
                 if let p = app.payload { nowPlayingCard(p) }
                 if app.connected { statsCard }
+                diagCard
             }
             .padding()
         }
@@ -48,6 +49,36 @@ struct HomeView: View {
         let f = DateFormatter()
         f.dateFormat = "HH:mm:ss"
         return f.string(from: d)
+    }
+
+    private var diagCard: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("ДИАГНОСТИКА").font(.caption.weight(.semibold)).foregroundColor(app.theme.muted)
+                if !app.libraryStatus.isEmpty {
+                    Text(app.libraryStatus).font(.footnote).foregroundColor(app.theme.muted)
+                }
+                PrimaryButton(title: app.diagBusy ? "Проверяю…" : "Проверить FTP и собрать отчёт", icon: "stethoscope") {
+                    Task { await app.runDiagnostics() }
+                }
+                if !app.diagText.isEmpty {
+                    HStack(spacing: 10) {
+                        SecondaryButton(title: "Копировать", icon: "doc.on.doc") {
+                            UIPasteboard.general.string = app.diagText
+                            app.showToast("Отчёт скопирован")
+                        }
+                        ShareLink(item: app.diagText) {
+                            HStack { Image(systemName: "square.and.arrow.up"); Text("Отправить") }
+                                .frame(maxWidth: .infinity).padding(.vertical, 11)
+                                .foregroundColor(app.theme.accent)
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(app.theme.accent.opacity(0.6), lineWidth: 1))
+                        }
+                    }
+                    Text(app.diagText).font(.system(size: 11, design: .monospaced))
+                        .foregroundColor(app.theme.text).textSelection(.enabled)
+                }
+            }
+        }
     }
 
     private var profileCard: some View {
