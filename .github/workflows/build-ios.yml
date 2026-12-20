@@ -1,0 +1,57 @@
+name: Сборка неподписанного IPA
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Получить код
+        uses: actions/checkout@v4
+
+      - name: Установить XcodeGen
+        run: brew install xcodegen
+
+      - name: Сгенерировать Xcode-проект
+        run: xcodegen generate
+
+      - name: Собрать приложение (без подписи)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project HenCompanion.xcodeproj \
+            -scheme HenCompanion \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build 2>&1 | tee build.log | tail -n 200
+
+      - name: Упаковать IPA
+        run: |
+          APP=$(find build/Build/Products -maxdepth 2 -name "HenCompanion.app" | head -n 1)
+          echo "Найдено приложение: $APP"
+          rm -rf Payload HenCompanion-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry HenCompanion-unsigned.ipa Payload
+          ls -lh HenCompanion-unsigned.ipa
+
+      - name: Загрузить IPA как артефакт
+        uses: actions/upload-artifact@v4
+        with:
+          name: HenCompanion-unsigned-ipa
+          path: HenCompanion-unsigned.ipa
+
+      - name: Загрузить лог сборки
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
