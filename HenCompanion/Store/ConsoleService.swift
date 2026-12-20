@@ -264,8 +264,12 @@ enum ConsoleService {
         let cachedById = Dictionary(cached.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var ids: [String] = []
         func addIds(_ root: String) {
-            if let names = try? ftp.listNames(root) {
+            do {
+                let names = try ftp.listNames(root)
+                diag += "LIST \(root): \(names.count) записей\n"
                 for n in names where n.regexTest("^[A-Z]{4}[0-9]{5}$") && !ids.contains(n) { ids.append(n) }
+            } catch {
+                diag += "LIST \(root): ОШИБКА \(shortError(error))\n"
             }
         }
         addIds("/user/app")
@@ -749,5 +753,42 @@ enum ConsoleService {
         } catch {
             return shortError(error)
         }
+    }
+
+    // MARK: Диагностика FTP
+
+    static func diagnoseFtp(ip: String) -> String {
+        var out = ""
+        func fresh() throws -> FtpClient {
+            let f = FtpClient(host: ip)
+            try f.connect()
+            return f
+        }
+        do {
+            let f = try fresh()
+            out += "Подключение: OK · \(f.connectMs) мс\nБаннер: \(f.banner)\n"
+            for cmd in ["SYST", "PWD", "FEAT"] {
+                let r = (try? f.rawCommand(cmd)) ?? "нет ответа"
+                out += "\(cmd): \(r.replacingOccurrences(of: "\n", with: " | "))\n"
+            }
+            out += "SIZE app.db: \(f.size("/system_data/priv/mms/app.db"))\n"
+            f.close()
+        } catch {
+            return "Подключение: ОШИБКА \(shortError(error))\n"
+        }
+        for path in ["/", "/user", "/user/app", "/user/appmeta", "/mnt/ext0/user/app", "/user/home", "/system_data/priv/mms"] {
+            do {
+                let f = try fresh()
+                defer { f.close() }
+                let lines = try f.listRaw(path)
+                out += "\nLIST \(path): \(lines.count) строк\n"
+                for l in lines.prefix(4) { out += "  \(l)\n" }
+                let names = lines.compactMap { FtpClient.parseListName($0) }
+                out += "  разобрано имён: \(names.count), например: \(names.prefix(3).joined(separator: ", "))\n"
+            } catch {
+                out += "\nLIST \(path): ОШИБКА \(shortError(error))\n"
+            }
+        }
+        return out
     }
 }
