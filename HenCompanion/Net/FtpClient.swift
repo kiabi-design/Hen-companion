@@ -114,6 +114,8 @@ final class FtpClient {
         return try TCPSocket(host: host, port: p1 * 256 + p2, connectTimeout: 4, readTimeout: 15)
     }
 
+    func rawCommand(_ cmd: String) throws -> String { try commandText(cmd) }
+
     // MARK: Списки
 
     func listRaw(_ path: String) throws -> [String] {
@@ -252,6 +254,20 @@ final class FtpClient {
             return r.dropFirst(3).trimmingCharacters(in: .whitespacesAndNewlines)
         }
         return ""
+    }
+
+    /// Открывает файл с заданного смещения (PASV → REST → RETR) для потокового
+    /// чтения. Возвращает сокет данных; вызывающий закрывает его и затем close().
+    func openRange(_ path: String, offset: Int64) throws -> TCPSocket {
+        // PASV до REST: на GoldHEN обратный порядок сбрасывает смещение.
+        let data = try openDataSocket()
+        if offset > 0 {
+            let rest = try command("REST \(offset)")
+            if rest >= 400 { data.close(); throw NetError("REST \(offset) → \(rest)") }
+        }
+        let code = try command("RETR \(path)")
+        if code >= 400 { data.close(); throw NetError("Файл не найден: \(path) (код \(code))") }
+        return data
     }
 
     /// Скачивает файл целиком в память (с потолком размера).
