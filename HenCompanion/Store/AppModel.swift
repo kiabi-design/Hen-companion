@@ -82,6 +82,8 @@ final class AppModel: ObservableObject {
     @Published var backupBusy = false
     @Published var speedRunning = false
     @Published var speedLines: [SpeedLine] = []
+    @Published var diagText = ""
+    @Published var diagBusy = false
 
     private var pollTask: Task<Void, Never>?
     private var discoveryCancelled = Box<Bool>(false)
@@ -484,7 +486,9 @@ final class AppModel: ObservableObject {
             games = res.games
             saveLibraryCache()
             coverVersion += 1
-            libraryStatus = "Готово: \(games.count)"
+            libraryStatus = games.isEmpty
+                ? "PS4 ответила, но игр не найдено. Нажмите «Проверить FTP» на Главной."
+                : "Готово: \(games.count)"
             addLog("library", "готово: \(games.count) тайтлов\n\(res.diag)")
         } catch {
             libraryStatus = "Ошибка: \(shortError(error))"
@@ -681,6 +685,16 @@ final class AppModel: ObservableObject {
         } catch {
             return "нет данных: \(shortError(error))"
         }
+    }
+
+    func runDiagnostics() async {
+        let t = ip.trimmingCharacters(in: .whitespaces)
+        if t.isEmpty { showToast("Сначала укажите IP"); return }
+        diagBusy = true
+        let d = await runBlockingNoThrow { ConsoleService.diagnoseFtp(ip: t) }
+        addLog("diag", d)
+        diagText = technicalReport() + "\n\nFTP-диагностика:\n" + d
+        diagBusy = false
     }
 
     // MARK: Отчёт
