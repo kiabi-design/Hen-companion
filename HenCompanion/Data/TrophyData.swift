@@ -122,8 +122,16 @@ enum TrophyData {
                 item.name = firstString(row, "trophy_name", "name", "title")
                 item.description = firstString(row, "description", "detail", "trophy_detail", "desc")
                 item.grade = parseGrade(firstValue(row, "grade", "trophy_grade", "type", "trophy_type"), zeroBased)
-                let timeRaw = firstValue(row, "time_unlocked", "unlocked_time", "unlock_time", "earned_time",
-                                         "date_unlocked", "timestamp")
+                var timeRaw = firstValue(row, "time_stamp", "time_unlocked", "unlocked_time", "unlock_time",
+                                         "earned_time", "date_unlocked", "unlock_timestamp",
+                                         "unlocked_timestamp", "timestamp", "time_unlock", "unlocktime")
+                if timeRaw == nil {
+                    // Запасной вариант: любая колонка со временем/датой (кроме синхронизации и создания).
+                    for k in row.keys.sorted() where (k.contains("time") || k.contains("stamp") || k.contains("date"))
+                        && !k.contains("sync") && !k.contains("creat") && !k.contains("updat") {
+                        if let v = row[k], let n = v.int64, n > 0 || v.string.count > 6 { timeRaw = v; break }
+                    }
+                }
                 let flag = firstLong(row, -1, "unlocked", "earned", "is_unlocked", "unlock_flag")
                 if flag >= 0 {
                     item.unlocked = flag != 0
@@ -250,6 +258,7 @@ enum TrophyData {
         case .text(let t):
             let s = t.trimmingCharacters(in: .whitespaces)
             if s.isEmpty || s == "0" { return "" }
+            if s.allSatisfy({ $0.isNumber }), let n = Int64(s) { return formatUnlockTime(.int(n)) }
             let chars = Array(s)
             if chars.count >= 16, chars[0].isNumber {
                 return String(chars[0..<10]) + " " + String(chars[11..<16])
@@ -338,6 +347,13 @@ enum TrophyReader {
             diag += "\(f) колонки: \(db.columns(of: f).joined(separator: ", "))\n"
             flagRows = try db.query("SELECT * FROM \"\(f)\"", maxRows: 30000).rows
             diag += "\(f): \(flagRows.count) строк\n"
+            var shown = 0
+            for row in flagRows where shown < 3 {
+                let tcols = row.keys.sorted().filter { $0.contains("time") || $0.contains("stamp") || $0.contains("date") || $0.contains("unlock") }
+                if tcols.isEmpty { continue }
+                diag += "пример: " + tcols.map { "\($0)=\(row[$0]?.string ?? "")" }.joined(separator: " ") + "\n"
+                shown += 1
+            }
         }
         return TrophyData.build(userId: userId, titleRows: titleRows, flagRows: flagRows)
     }
