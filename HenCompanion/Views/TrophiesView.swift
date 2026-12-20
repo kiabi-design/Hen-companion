@@ -179,8 +179,10 @@ struct TrophySetDetailView: View {
                                         Text("Нажмите, чтобы показать (как «квадрат» на PS4)")
                                             .font(.caption).foregroundColor(app.theme.muted)
                                     }
-                                    if it.unlocked && !it.unlockTime.isEmpty {
-                                        Text(it.unlockTime).font(.caption2).foregroundColor(app.theme.good)
+                                    if it.unlocked {
+                                        Text(it.unlockTime.isEmpty ? "дата не сохранена на консоли" : it.unlockTime)
+                                            .font(.caption2)
+                                            .foregroundColor(it.unlockTime.isEmpty ? app.theme.muted : app.theme.good)
                                     }
                                 }
                                 Spacer()
