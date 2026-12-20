@@ -42,6 +42,7 @@ struct LogView: View {
 
 struct SettingsView: View {
     @EnvironmentObject var app: AppModel
+    @AppStorage("reveal_hidden") private var revealHidden = false
 
     var body: some View {
         Form {
@@ -56,6 +57,11 @@ struct SettingsView: View {
                 Picker("Тема", selection: $app.themeKind) {
                     ForEach(ThemeKind.allCases) { Text($0.title).tag($0) }
                 }
+            }
+            Section("Трофеи") {
+                Toggle("Всегда показывать скрытые трофеи", isOn: $revealHidden)
+                Text("Выключено: скрытые трофеи закрыты, нажатие на карточку показывает название и описание. Глаз в углу экрана игры включает показ для всех сразу.")
+                    .font(.caption).foregroundColor(app.theme.muted)
             }
             Section("Уведомления и тревоги") {
                 Toggle("Уведомления (игра, перегрев)", isOn: $app.notifyEnabled)
