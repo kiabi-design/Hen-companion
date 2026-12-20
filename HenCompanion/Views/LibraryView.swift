@@ -101,6 +101,11 @@ struct LibraryView: View {
                 if app.payload?.titleId == g.id {
                     Image(systemName: "play.circle.fill").foregroundColor(app.theme.good).padding(4)
                 }
+                if g.dbOnly == true {
+                    Image(systemName: "externaldrive.badge.xmark").font(.caption).foregroundColor(app.theme.warn)
+                        .padding(5).background(Color.black.opacity(0.55)).clipShape(Circle()).padding(4)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
             }
             Text(g.name).font(.caption).lineLimit(2).multilineTextAlignment(.center)
                 .foregroundColor(app.theme.text)
@@ -180,6 +185,7 @@ struct GameDetailView: View {
 
                     Card {
                         VStack(spacing: 8) {
+                            if g.dbOnly == true { KeyValueRow(key: "Статус", value: "есть в базе, файлов игры на консоли нет") }
                             if !g.version.isEmpty { KeyValueRow(key: "Версия", value: g.version) }
                             if !g.category.isEmpty { KeyValueRow(key: "Категория", value: g.category) }
                             if g.sizeBytes > 0 { KeyValueRow(key: "Базовый пакет", value: formatBytes(g.sizeBytes)) }
