@@ -40,14 +40,14 @@ jobs:
           rm -rf Payload HenCompanion-unsigned.ipa
           mkdir Payload
           cp -R "$APP" Payload/
-          zip -qry HenCompanion-unsigned.ipa Payload
-          ls -lh HenCompanion-unsigned.ipa
+          zip -qry HenCompanion.ipa Payload
+          ls -lh HenCompanion.ipa
 
       - name: Загрузить IPA как артефакт
         uses: actions/upload-artifact@v4
         with:
-          name: HenCompanion-unsigned-ipa
-          path: HenCompanion-unsigned.ipa
+          name: HenCompanion-ipa
+          path: HenCompanion.ipa
 
       - name: Загрузить лог сборки
         if: always()
