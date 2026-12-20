@@ -140,7 +140,7 @@ enum TrophyData {
                     item.unlocked = !s.isEmpty && s != "0"
                 }
                 item.hidden = firstLong(row, 0, "hidden", "is_hidden") != 0
-                if item.unlocked { item.unlockTime = formatUnlockTime(timeRaw) }
+                if item.unlocked { item.unlockTime = bestUnlockTime(row) }
                 sets[idx!].items.append(item)
             }
         }
@@ -266,6 +266,31 @@ enum TrophyData {
             if chars.count >= 10, chars[0].isNumber { return String(chars[0..<10]) }
             return ""
         }
+    }
+
+    /// Первое правдоподобное время получения из всех колонок со временем
+    /// (даты вроде 0001-01-01 считаются пустыми).
+    static func bestUnlockTime(_ row: Row) -> String {
+        var keys = ["time_stamp", "time_unlocked", "unlocked_time", "unlock_time", "earned_time",
+                    "date_unlocked", "unlock_timestamp", "unlocked_timestamp", "timestamp",
+                    "time_unlock", "unlocktime"]
+        for k in row.keys.sorted()
+        where (k.contains("time") || k.contains("stamp") || k.contains("date"))
+            && !k.contains("sync") && !k.contains("creat") && !k.contains("updat") && !keys.contains(k) {
+            keys.append(k)
+        }
+        for k in keys {
+            if let v = row[k] {
+                let t = formatUnlockTime(v)
+                if isPlausibleTime(t) { return t }
+            }
+        }
+        return ""
+    }
+
+    static func isPlausibleTime(_ t: String) -> Bool {
+        guard t.count >= 4, let y = Int(t.prefix(4)) else { return false }
+        return y >= 2005 && y <= 2100
     }
 
     // MARK: Утилиты
