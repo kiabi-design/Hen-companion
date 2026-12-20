@@ -125,6 +125,12 @@ struct TrophySetDetailView: View {
     @EnvironmentObject var app: AppModel
     let setId: UUID
     @State private var filter = 0 // 0 все, 1 получены, 2 не получены
+    @State private var revealed = Set<UUID>()
+    @AppStorage("reveal_hidden") private var revealAll = false
+
+    private func isShown(_ it: TrophyData.Item) -> Bool {
+        return !it.hidden || it.unlocked || revealAll || revealed.contains(it.uid)
+    }
 
     private var set: TrophyData.TrophySet? { app.trophies.sets.first { $0.id == setId } }
 
@@ -156,13 +162,22 @@ struct TrophySetDetailView: View {
                     ForEach(s.items.filter { filter == 0 || (filter == 1 && $0.unlocked) || (filter == 2 && !$0.unlocked) }) { it in
                         Card {
                             HStack(alignment: .top, spacing: 10) {
-                                Image(systemName: it.unlocked ? "trophy.fill" : "trophy")
+                                Image(systemName: it.unlocked ? "trophy.fill" : (it.hidden && !isShown(it) ? "eye.slash.fill" : "trophy"))
                                     .foregroundColor(it.unlocked ? gradeColor(it.grade) : app.theme.muted)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(it.hidden && !it.unlocked ? "Скрытый трофей" : it.name)
-                                        .font(.subheadline.weight(.semibold)).foregroundColor(app.theme.text)
-                                    if !(it.hidden && !it.unlocked) && !it.description.isEmpty {
-                                        Text(it.description).font(.caption).foregroundColor(app.theme.muted)
+                                    if isShown(it) {
+                                        Text(it.name).font(.subheadline.weight(.semibold)).foregroundColor(app.theme.text)
+                                        if !it.description.isEmpty {
+                                            Text(it.description).font(.caption).foregroundColor(app.theme.muted)
+                                        }
+                                        if it.hidden && !it.unlocked {
+                                            Text("Скрытый трофей — показан по вашему запросу")
+                                                .font(.caption2).foregroundColor(app.theme.warn)
+                                        }
+                                    } else {
+                                        Text("Скрытый трофей").font(.subheadline.weight(.semibold)).foregroundColor(app.theme.text)
+                                        Text("Нажмите, чтобы показать (как «квадрат» на PS4)")
+                                            .font(.caption).foregroundColor(app.theme.muted)
                                     }
                                     if it.unlocked && !it.unlockTime.isEmpty {
                                         Text(it.unlockTime).font(.caption2).foregroundColor(app.theme.good)
@@ -172,6 +187,12 @@ struct TrophySetDetailView: View {
                             }
                         }
                         .opacity(it.unlocked ? 1 : 0.7)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            if it.hidden && !it.unlocked && !revealAll {
+                                if revealed.contains(it.uid) { revealed.remove(it.uid) } else { revealed.insert(it.uid) }
+                            }
+                        }
                     }
                     if s.items.isEmpty {
                         Text("Для этой игры база не содержит списка отдельных трофеев.")
@@ -184,5 +205,12 @@ struct TrophySetDetailView: View {
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Трофеи игры")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button { revealAll.toggle() } label: {
+                    Image(systemName: revealAll ? "eye.fill" : "eye.slash")
+                }
+            }
+        }
     }
 }
