@@ -83,6 +83,12 @@ final class AppModel: ObservableObject {
     @Published var backupBusy = false
     @Published var speedRunning = false
     @Published var speedLines: [SpeedLine] = []
+    @Published var remotePayloads: [PayloadFile] = []
+    @Published var localPayloads: [PayloadFile] = []
+    @Published var payloadsLoading = false
+    @Published var payloadSending: String?
+    @Published var payloadMeta: [String: PayloadMeta] = [:]
+    private let iconCache = NSCache<NSString, UIImage>()
     @Published var diagText = ""
     @Published var diagBusy = false
 
@@ -104,6 +110,7 @@ final class AppModel: ObservableObject {
         favorites = Set(d.stringArray(forKey: "favorites") ?? [])
         loadLibraryCache()
         loadTrophyCache()
+        loadPayloadMeta()
         loadLog()
         loadSessions()
     }
@@ -712,6 +719,156 @@ final class AppModel: ObservableObject {
             return String(format: "%.1f Мбит/с (%@)", Double(data.count) * 8 / sec / 1_000_000, formatBytes(Int64(data.count)))
         } catch {
             return "нет данных: \(shortError(error))"
+        }
+    }
+
+    // MARK: Оформление payload'ов (имя и иконка)
+
+    struct PayloadMeta: Codable {
+        var name: String?
+        var symbol: String?
+        var imageFile: String?
+    }
+
+    private var metaURL: URL { Paths.support.appendingPathComponent("payload_meta.json") }
+    private var iconsDir: URL { Paths.dir(Paths.support, "payload_icons") }
+
+    private func loadPayloadMeta() {
+        if let d = try? Data(contentsOf: metaURL),
+           let m = try? JSONDecoder().decode([String: PayloadMeta].self, from: d) { payloadMeta = m }
+    }
+
+    private func savePayloadMeta() {
+        if let d = try? JSONEncoder().encode(payloadMeta) { try? d.write(to: metaURL) }
+    }
+
+    func payloadName(_ f: PayloadFile) -> String {
+        let n = payloadMeta[f.id]?.name?.trimmingCharacters(in: .whitespaces) ?? ""
+        return n.isEmpty ? f.name : n
+    }
+
+    func payloadSymbol(_ f: PayloadFile) -> String { payloadMeta[f.id]?.symbol ?? "bolt.fill" }
+
+    func payloadImage(_ f: PayloadFile) -> UIImage? {
+        guard let file = payloadMeta[f.id]?.imageFile else { return nil }
+        if let i = iconCache.object(forKey: file as NSString) { return i }
+        if let img = UIImage(contentsOfFile: iconsDir.appendingPathComponent(file).path) {
+            iconCache.setObject(img, forKey: file as NSString)
+            return img
+        }
+        return nil
+    }
+
+    func setPayloadStyle(_ f: PayloadFile, name: String, symbol: String?, image: UIImage?, clearImage: Bool) {
+        var m = payloadMeta[f.id] ?? PayloadMeta()
+        m.name = name.trimmingCharacters(in: .whitespaces).isEmpty ? nil : name
+        m.symbol = symbol
+        if clearImage {
+            if let old = m.imageFile { try? FileManager.default.removeItem(at: iconsDir.appendingPathComponent(old)) }
+            m.imageFile = nil
+        }
+        if let img = image {
+            let side: CGFloat = 256
+            let renderer = UIGraphicsImageRenderer(size: CGSize(width: side, height: side))
+            let scaled = renderer.image { _ in
+                let r = max(side / img.size.width, side / img.size.height)
+                let w = img.size.width * r, h = img.size.height * r
+                img.draw(in: CGRect(x: (side - w) / 2, y: (side - h) / 2, width: w, height: h))
+            }
+            let file = "\(abs(f.id.hashValue))_\(Int(Date().timeIntervalSince1970)).jpg"
+            if let data = scaled.jpegData(compressionQuality: 0.85) {
+                try? data.write(to: iconsDir.appendingPathComponent(file))
+                if let old = m.imageFile { try? FileManager.default.removeItem(at: iconsDir.appendingPathComponent(old)) }
+                m.imageFile = file
+            }
+        }
+        payloadMeta[f.id] = m
+        savePayloadMeta()
+    }
+
+    func resetPayloadStyle(_ f: PayloadFile) {
+        if let old = payloadMeta[f.id]?.imageFile { try? FileManager.default.removeItem(at: iconsDir.appendingPathComponent(old)) }
+        payloadMeta[f.id] = nil
+        savePayloadMeta()
+    }
+
+    // MARK: Список payload
+
+    private var payloadsDir: URL { Paths.dir(Paths.support, "payloads") }
+
+    func loadLocalPayloads() {
+        let fm = FileManager.default
+        let files = (try? fm.contentsOfDirectory(at: payloadsDir, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        localPayloads = files.compactMap { u in
+            let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+            return PayloadFile(name: u.lastPathComponent, path: u.path, size: Int64(size), remote: false)
+        }.sorted { $0.name.lowercased() < $1.name.lowercased() }
+    }
+
+    func loadPayloads() async {
+        loadLocalPayloads()
+        let target = ip
+        guard connected, !target.isEmpty, !payloadsLoading else { return }
+        payloadsLoading = true
+        do {
+            remotePayloads = try await runBlocking { try ConsoleService.scanPayloads(ip: target) }
+            addLog("payloads", "на PS4 найдено: \(remotePayloads.count)")
+        } catch {
+            addLog("payloads", "ошибка поиска: \(shortError(error))")
+        }
+        payloadsLoading = false
+    }
+
+    func importPayload(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let dest = payloadsDir.appendingPathComponent(url.lastPathComponent)
+        do {
+            if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 32 * 1024 * 1024 {
+                showToast("Файл больше 32 МБ")
+                return
+            }
+            try? FileManager.default.removeItem(at: dest)
+            try FileManager.default.copyItem(at: url, to: dest)
+            loadLocalPayloads()
+            showToast("Добавлено: \(url.lastPathComponent)")
+        } catch {
+            showToast("Не удалось добавить: \(shortError(error))")
+        }
+    }
+
+    func deleteLocalPayload(_ f: PayloadFile) {
+        try? FileManager.default.removeItem(atPath: f.path)
+        loadLocalPayloads()
+    }
+
+    func sendPayloadFile(_ f: PayloadFile) async {
+        let target = ip
+        guard connected, !target.isEmpty else { showToast("Сначала подключитесь к PS4"); return }
+        if payloadSending != nil { return }
+        payloadSending = f.id
+        defer { payloadSending = nil }
+        do {
+            let data: Data
+            if f.remote {
+                data = try await runBlocking { try ConsoleService.fetchRemotePayload(ip: target, path: f.path) }
+            } else {
+                data = try Data(contentsOf: URL(fileURLWithPath: f.path))
+            }
+            if data.isEmpty { throw NetError("Файл пуст") }
+            var port = 9090
+            do {
+                try await runBlocking { try PayloadClient.sendToBinLoader(ip: target, payload: data, port: 9090) }
+            } catch {
+                // Резервный порт загрузчика ELF
+                try await runBlocking { try PayloadClient.sendToBinLoader(ip: target, payload: data, port: 9021) }
+                port = 9021
+            }
+            addLog("payloads", "отправлен \(f.name) (\(data.count) Б) на порт \(port)")
+            showToast("Отправлено: \(payloadName(f))")
+        } catch {
+            addLog("payloads", "ошибка отправки \(f.name): \(shortError(error))")
+            showToast("Ошибка: \(shortError(error))")
         }
     }
 

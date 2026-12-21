@@ -86,6 +86,15 @@ struct ModGroup: Identifiable {
     var allEnabled: Bool { items.allSatisfy { $0.enabled } }
 }
 
+struct PayloadFile: Identifiable, Hashable {
+    var name: String
+    var path: String      // путь на PS4 или файл на телефоне
+    var size: Int64
+    var remote: Bool
+    /// Для файлов на телефоне — по имени (путь меняется между установками).
+    var id: String { remote ? "ps4:" + path : "phone:" + name }
+}
+
 struct LogEntry: Codable, Identifiable {
     var id = UUID()
     var time: Date
