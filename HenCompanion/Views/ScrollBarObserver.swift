@@ -92,6 +92,6 @@ extension View {
 extension View {
     /// Нижний отступ под плавающее меню: последняя строка остаётся над ним.
     func tabBarInset() -> some View {
-        safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 72) }
+        safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 98) }
     }
 }
