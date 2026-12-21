@@ -95,51 +95,86 @@ struct ModItem: Identifiable, Hashable {
 enum PluginsIni {
     static let mark = ";hc-off "
 
-    private static func matches(_ line: String, _ file: String) -> Bool {
-        let path = line.split(separator: ";", omittingEmptySubsequences: false).first ?? ""
-        let last = path.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "/").last ?? ""
-        return last.lowercased() == file.lowercased()
+    /// Строка вида «путь.prx», «путь.prx=true» или «путь.prx=false».
+    private static func parse(_ line: String) -> (file: String, on: Bool)? {
+        let t = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.isEmpty || t.hasPrefix(";") || t.hasPrefix("#") || t.hasPrefix("[") { return nil }
+        let code = t.split(separator: ";").first.map(String.init) ?? ""
+        let parts = code.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let path = parts.first, let file = path.split(separator: "/").last else { return nil }
+        return (file.lowercased(), parts.count < 2 || parts[1].lowercased() != "false")
     }
 
-    /// Секции, в которых плагин включён.
+    private static func header(_ line: String) -> String? {
+        let t = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t.hasPrefix("["), let end = t.firstIndex(of: "]") else { return nil }
+        return String(t[t.index(after: t.startIndex)..<end]).lowercased()
+    }
+
+    /// Секции (в нижнем регистре), в которых плагин включён.
     static func scopes(_ text: String, file: String) -> [String] {
         var section = "default"
         var out: [String] = []
-        for raw in text.components(separatedBy: "\n") {
-            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            if line.hasPrefix("["), let end = line.firstIndex(of: "]") {
-                section = String(line[line.index(after: line.startIndex)..<end])
-            } else if !line.hasPrefix(";") && !line.hasPrefix("#") && matches(line, file) && !out.contains(section) {
-                out.append(section)
-            }
+        for line in text.components(separatedBy: "\n") {
+            if let h = header(line) { section = h }
+            else if let p = parse(line), p.file == file.lowercased(), p.on, !out.contains(section) { out.append(section) }
         }
         return out
     }
 
-    static func set(_ text: String, file: String, path: String, enabled: Bool) -> String {
-        var lines = text.components(separatedBy: "\n")
-        let eol = text.contains("\r\n") ? "\r" : ""
-        for i in lines.indices {
-            let line = lines[i]
-            if enabled {
-                if line.hasPrefix(mark) && matches(String(line.dropFirst(mark.count)), file) {
-                    lines[i] = String(line.dropFirst(mark.count))
-                }
-            } else {
-                let t = line.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !t.hasPrefix(";") && !t.hasPrefix("#") && matches(t, file) { lines[i] = mark + line }
+    /// Комментирует включающие строки плагина; section == nil — во всех секциях.
+    private static func turnOff(_ text: String, file: String, section: String?) -> String {
+        var current = "default"
+        let lines = text.components(separatedBy: "\n").map { line -> String in
+            if let h = header(line) { current = h; return line }
+            if let p = parse(line), p.file == file.lowercased(), p.on, section == nil || section == current {
+                return mark + line
             }
-        }
-        if enabled && scopes(lines.joined(separator: "\n"), file: file).isEmpty {
-            let header = lines.firstIndex { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "[default]" }
-            if let h = header {
-                lines.insert(path + eol, at: h + 1)
-            } else {
-                if lines.last == "" { lines.removeLast() }
-                lines += ["[default]" + eol, path + eol, ""]
-            }
+            return line
         }
         return lines.joined(separator: "\n")
+    }
+
+    private static func add(_ text: String, file: String, path: String, section: String) -> String {
+        if scopes(text, file: file).contains(section.lowercased()) { return text }
+        var current = "default"
+        // Убираем прежние «=false» и отключённые нами строки этой секции.
+        var lines = text.components(separatedBy: "\n").filter { line in
+            if let h = header(line) { current = h; return true }
+            if current != section.lowercased() { return true }
+            let bare = line.hasPrefix(mark) ? String(line.dropFirst(mark.count)) : line
+            return parse(bare)?.file != file.lowercased()
+        }
+        let eol = text.contains("\r\n") ? "\r" : ""
+        if let h = lines.firstIndex(where: { header($0) == section.lowercased() }) {
+            lines.insert(path + eol, at: h + 1)
+        } else {
+            while lines.last == "" { lines.removeLast() }
+            lines += ["[\(section)]" + eol, path + eol, ""]
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// game == nil — для всех игр, иначе только для этой игры.
+    static func set(_ text: String, file: String, path: String, enabled: Bool,
+                    game: String?, allGames: [String]) throws -> String {
+        guard let id = game else {
+            return enabled ? add(text, file: file, path: path, section: "default")
+                           : turnOff(text, file: file, section: nil)
+        }
+        if enabled {
+            if scopes(text, file: file).contains("default") { return text }
+            return add(text, file: file, path: path, section: id)
+        }
+        var out = turnOff(text, file: file, section: id.lowercased())
+        if scopes(out, file: file).contains("default") {
+            // Исключить одну игру из [default] нельзя: переносим плагин в секции остальных игр.
+            let others = allGames.filter { $0.caseInsensitiveCompare(id) != .orderedSame }
+            if others.isEmpty { throw NetError("Сначала загрузите библиотеку игр") }
+            out = turnOff(out, file: file, section: "default")
+            for other in others { out = add(out, file: file, path: path, section: other) }
+        }
+        return out
     }
 }
 

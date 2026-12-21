@@ -355,10 +355,14 @@ final class FtpClient {
         do {
             while true {
                 if let c = isCancelled, c() { throw NetError("Отменено") }
-                guard let chunk = try handle.read(upToCount: 65536), !chunk.isEmpty else { break }
-                try data.writeAll(chunk)
-                sent += Int64(chunk.count)
-                progress?(sent, total)
+                let more: Bool = try autoreleasepool {
+                    guard let chunk = try handle.read(upToCount: 65536), !chunk.isEmpty else { return false }
+                    try data.writeAll(chunk)
+                    sent += Int64(chunk.count)
+                    progress?(sent, total)
+                    return true
+                }
+                if !more { break }
             }
         } catch {
             try? handle.close()

@@ -677,7 +677,8 @@ enum ConsoleService {
     }
 
     /// Плагины переключаются в plugins.ini (с копией .bak), остальное — переименованием в .disabled.
-    static func setModEnabled(ip: String, item: ModItem, enabled: Bool) throws {
+    static func setModEnabled(ip: String, item: ModItem, enabled: Bool,
+                              game: String? = nil, allGames: [String] = []) throws {
         let ftp = FtpClient(host: ip)
         try ftp.connect()
         defer { ftp.close() }
@@ -693,7 +694,8 @@ enum ConsoleService {
         }
         guard item.kind == "plugins" else { return }
         let old = try readPluginsIni(ftp)
-        let text = PluginsIni.set(old ?? "", file: item.fileName, path: newPath, enabled: enabled)
+        let text = try PluginsIni.set(old ?? "", file: item.fileName, path: newPath, enabled: enabled,
+                                      game: game, allGames: allGames)
         if text == (old ?? "") { return }
         if let o = old { try ftp.upload(remotePath: iniPath + ".bak", data: Data(o.utf8)) }
         try ftp.upload(remotePath: iniPath, data: Data(text.utf8))
@@ -786,25 +788,25 @@ enum ConsoleService {
         try ftp.upload(remotePath: "/data/pkg/\(name)", from: file, progress: progress, isCancelled: isCancelled)
     }
 
-    /// Регистрирует прямую установку в RPI (порт 12800). nil — принято,
-    /// "closed" — RPI закрыт, иначе текст ошибки.
-    static func rpiRegister(ip: String, url: String) -> String? {
-        guard NetworkUtil.portOpen(ip: ip, port: 12800, timeout: 2.5) else { return "closed" }
-        do {
-            let sock = try TCPSocket(host: ip, port: 12800, connectTimeout: 4, readTimeout: 10)
-            defer { sock.close() }
-            let json = "{\"type\":\"direct\",\"packages\":[\"\(url)\"]}"
-            let req = "POST /api/install HTTP/1.0\r\nHost: \(ip)\r\nContent-Type: application/json\r\nContent-Length: \(json.utf8.count)\r\n\r\n\(json)"
-            try sock.writeString(req)
-            let body = (try? sock.readAll(limit: 1_000_000)) ?? Data()
-            let resp = String(decoding: body, as: UTF8.self)
-            if resp.isEmpty { return "нет ответа от RPI" }
-            if resp.contains("\"success\": true") || resp.contains("\"success\":true")
-                || resp.contains("HTTP/1.1 200") || resp.contains("HTTP/1.0 200") { return nil }
-            return "ошибка: " + resp.trimmingCharacters(in: .whitespacesAndNewlines)
-        } catch {
-            return shortError(error)
-        }
+    /// Запрос к Remote Package Installer (порт 12800). nil — нет ответа.
+    static func rpi(ip: String, path: String, json: String) -> String? {
+        guard let sock = try? TCPSocket(host: ip, port: 12800, connectTimeout: 4, readTimeout: 15) else { return nil }
+        defer { sock.close() }
+        let req = "POST \(path) HTTP/1.0\r\nHost: \(ip)\r\nContent-Type: application/json\r\nContent-Length: \(json.utf8.count)\r\n\r\n\(json)"
+        guard (try? sock.writeString(req)) != nil, let data = try? sock.readAll(limit: 1_000_000), !data.isEmpty else { return nil }
+        let text = String(decoding: data, as: UTF8.self)
+        return text.components(separatedBy: "\r\n\r\n").last ?? text
+    }
+
+    /// Числа RPI пишет и в hex (0x...), поэтому это не настоящий JSON.
+    static func rpiNumber(_ body: String, _ key: String) -> Int64? {
+        guard let m = body.regexMatch("\"\(key)\"\\s*:\\s*(0x[0-9A-Fa-f]+|-?[0-9]+)"), m.count > 1 else { return nil }
+        if m[1].hasPrefix("0x") { return Int64(m[1].dropFirst(2), radix: 16) }
+        return Int64(m[1])
+    }
+
+    static func rpiSucceeded(_ body: String) -> Bool {
+        body.regexMatch("\"status\"\\s*:\\s*\"success\"") != nil
     }
 
     // MARK: Диагностика FTP

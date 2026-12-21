@@ -147,10 +147,15 @@ final class PkgServer {
         var remaining = length
         while remaining > 0 && !isStopped {
             let want = Int(Swift.min(Int64(256 * 1024), remaining))
-            guard let chunk = try? h.read(upToCount: want), !chunk.isEmpty else { break }
-            if !sendAll(client, chunk) { break }
-            remaining -= Int64(chunk.count)
-            lock.lock(); served += Int64(chunk.count); lock.unlock()
+            // Без пула прочитанные куски копятся в памяти до конца передачи.
+            let ok: Bool = autoreleasepool {
+                guard let chunk = try? h.read(upToCount: want), !chunk.isEmpty else { return false }
+                if !sendAll(client, chunk) { return false }
+                remaining -= Int64(chunk.count)
+                lock.lock(); served += Int64(chunk.count); lock.unlock()
+                return true
+            }
+            if !ok { break }
         }
     }
 }

@@ -654,13 +654,16 @@ final class AppModel: ObservableObject {
         modsLoading = false
     }
 
-    func setMod(_ item: ModItem, enabled: Bool) async {
+    func setMod(_ item: ModItem, enabled: Bool, game: String? = nil) async {
         let target = ip
         guard !modsBusy, !target.isEmpty else { return }
         modsBusy = true
         defer { modsBusy = false }
         do {
-            try await runBlocking { try ConsoleService.setModEnabled(ip: target, item: item, enabled: enabled) }
+            let all = games.map { $0.id }
+            try await runBlocking {
+                try ConsoleService.setModEnabled(ip: target, item: item, enabled: enabled, game: game, allGames: all)
+            }
             addLog("mods", "\(enabled ? "включён" : "выключен"): \(item.path)")
         } catch {
             addLog("mods", "ошибка \(item.path): \(shortError(error))")

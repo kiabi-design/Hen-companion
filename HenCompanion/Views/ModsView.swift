@@ -51,12 +51,27 @@ struct ModsView: View {
 
     @ViewBuilder private var plugins: some View {
         let list = items("plugins")
+        let game = runningId
         Section {
             if list.isEmpty && !app.modsLoading { note("Плагинов нет в /data/GoldHEN/plugins") }
-            ForEach(list) { toggleRow($0, subtitle: scopeText($0)) }
+            ForEach(list) { pluginRow($0, game: game) }
+        } header: {
+            Text(game.isEmpty ? "Для всех игр" : "Только для: \(app.gameName(game))")
         } footer: {
-            Text("Переключатель меняет plugins.ini (копия сохраняется в plugins.ini.bak). Новый плагин включается для всех игр. Изменения действуют со следующего запуска игры; в настройках GoldHEN должна быть включена загрузка плагинов.")
+            Text("Список берётся из папки GoldHEN/plugins. Что загружать, GoldHEN читает из plugins.ini — приложение меняет его за вас (копия в plugins.ini.bak). Перезапустите игру, чтобы изменения подействовали.")
         }
+    }
+
+    private func pluginRow(_ m: ModItem, game: String) -> some View {
+        let id = game.lowercased()
+        let everywhere = m.scopes.contains("default")
+        let on = game.isEmpty ? m.enabled : !m.isRenamedOff && (everywhere || m.scopes.contains(id))
+        let subtitle: String
+        if !on { subtitle = "Выключен" }
+        else if everywhere { subtitle = "Включён для всех игр" }
+        else if !game.isEmpty { subtitle = "Включён для этой игры" }
+        else { subtitle = "Только: " + m.scopes.map { app.gameName($0.uppercased()) }.joined(separator: ", ") }
+        return toggleRow(m, subtitle: subtitle, isOn: on, game: game.isEmpty ? nil : game)
     }
 
     @ViewBuilder private var cheats: some View {
@@ -73,7 +88,7 @@ struct ModsView: View {
         } footer: {
             Text(app.payload == nil
                  ? "Без payload приложение не знает, какая игра запущена, поэтому показаны все читы."
-                 : "Сами читы включаются в игре через меню читов GoldHEN.")
+                 : "Переключатель включает и выключает файл читов. Отдельные читы внутри него выбираются в игре через меню GoldHEN.")
         }
     }
 
@@ -81,7 +96,7 @@ struct ModsView: View {
         let list = items("patches")
         Section {
             if list.isEmpty && !app.modsLoading { note("Модов и патчей нет") }
-            ForEach(list) { toggleRow($0, subtitle: $0.fileName) }
+            ForEach(list) { toggleRow($0, subtitle: $0.fileName, isOn: $0.enabled) }
         } footer: {
             Text("Выключение переименовывает файл в .disabled.")
         }
@@ -91,14 +106,8 @@ struct ModsView: View {
         Text(text).font(.subheadline).foregroundColor(app.theme.muted).listRowBackground(app.theme.card)
     }
 
-    private func scopeText(_ m: ModItem) -> String {
-        if !m.enabled { return "Выключен" }
-        if m.scopes.contains("default") { return "Для всех игр" }
-        return "Только: " + m.scopes.map { app.gameName($0) }.joined(separator: ", ")
-    }
-
-    private func toggleRow(_ m: ModItem, subtitle: String) -> some View {
-        Toggle(isOn: Binding(get: { m.enabled }, set: { on in Task { await app.setMod(m, enabled: on) } })) {
+    private func toggleRow(_ m: ModItem, subtitle: String, isOn: Bool, game: String? = nil) -> some View {
+        Toggle(isOn: Binding(get: { isOn }, set: { on in Task { await app.setMod(m, enabled: on, game: game) } })) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title(m)).foregroundColor(app.theme.text)
                 Text(subtitle).font(.caption).foregroundColor(app.theme.muted)
@@ -109,6 +118,10 @@ struct ModsView: View {
     }
 
     private func cheatRow(_ m: ModItem) -> some View {
+        HStack(spacing: 12) {
+        Toggle("", isOn: Binding(get: { m.enabled }, set: { on in Task { await app.setMod(m, enabled: on) } }))
+            .labelsHidden()
+            .disabled(app.modsBusy || app.modsLoading)
         NavigationLink { CheatDetailView(item: m) } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title(m)).foregroundColor(app.theme.text)
@@ -120,6 +133,7 @@ struct ModsView: View {
                         .font(.caption2).foregroundColor(v == m.cheatVersion ? app.theme.good : app.theme.warn)
                 }
             }
+        }
         }
         .listRowBackground(app.theme.card)
     }
