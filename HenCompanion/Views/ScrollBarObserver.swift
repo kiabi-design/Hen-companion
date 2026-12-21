@@ -9,7 +9,7 @@ final class ScrollProbeView: UIView {
     private weak var scrollView: UIScrollView?
     private var last: CGFloat = 0
     private var accum: CGFloat = 0
-    private var hidden = false
+    private var barHidden = false
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -59,8 +59,8 @@ final class ScrollProbeView: UIView {
     }
 
     private func setHidden(_ h: Bool) {
-        if h != hidden {
-            hidden = h
+        if h != barHidden {
+            barHidden = h
             onChange?(h)
         }
     }
