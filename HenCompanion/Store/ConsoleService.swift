@@ -648,8 +648,7 @@ enum ConsoleService {
             ("plugins", "/data/GoldHEN/plugins"), ("plugins", "/data/GoldHEN/plugin"),
             ("cheats", "/data/GoldHEN/cheats"), ("cheats", "/data/GoldHEN/cheat"),
             ("patches", "/data/GoldHEN/patches"), ("patches", "/data/GoldHEN/patch"),
-            ("patches", "/data/GoldHEN/mods"),
-            ("plugins", "/user/data/GoldHEN/plugins"), ("cheats", "/user/data/GoldHEN/cheats")
+            ("patches", "/data/GoldHEN/mods")
         ]
         var items: [ModItem] = []
         for r in roots {
@@ -825,8 +824,8 @@ enum ConsoleService {
                 }
             }
         }
-        for root in ["/data/GoldHEN/payloads", "/data/payloads", "/data/etaHEN/payloads",
-                     "/user/data/payloads", "/user/data/GoldHEN/payloads"] {
+        // /user/data — та же папка, что и /data, поэтому её не сканируем.
+        for root in ["/data/GoldHEN/payloads", "/data/payloads", "/data/etaHEN/payloads"] {
             walk(root, depth: 0)
         }
         // Файлы прямо в /data (без захода в подпапки)
@@ -837,7 +836,10 @@ enum ConsoleService {
                 if seen.insert(path).inserted { out.append(PayloadFile(name: e.name, path: path, size: e.size, remote: true)) }
             }
         }
-        return out.sorted { $0.name.lowercased() < $1.name.lowercased() }
+        // Один и тот же файл (имя + размер) показываем один раз.
+        var keys = Set<String>()
+        let unique = out.filter { keys.insert($0.name.lowercased() + "|\($0.size)").inserted }
+        return unique.sorted { $0.name.lowercased() < $1.name.lowercased() }
     }
 
     static func fetchRemotePayload(ip: String, path: String) throws -> Data {
