@@ -69,7 +69,7 @@ struct RootView: View {
             tab = i
             bar.hidden = false
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 16)   // те же поля, что у карточек
         .padding(.bottom, 4)
         .offset(y: bar.hidden ? 150 : 0)
         .opacity(bar.hidden ? 0 : 1)
@@ -89,7 +89,7 @@ struct LiquidTabBar: View {
 
     private let barHeight: CGFloat = 66
     private let bubble: CGFloat = 52
-    private let inset: CGFloat = 46   // от края до центра крайнего значка
+    private let inset: CGFloat = 47   // от края до центра крайнего значка
 
     var body: some View {
         GeometryReader { geo in
@@ -183,11 +183,11 @@ private struct NotchedBar: Shape {
     }
 
     func path(in rect: CGRect) -> Path {
-        let r: CGFloat = 20
+        let r: CGFloat = 16   // как скругление Card
         let w = rect.width, h = rect.height, x = notchX
         // У крайних значков плечо выемки короче, чтобы не налезать на угол.
-        let left = min(40, max(31, x - 8))
-        let right = min(40, max(31, w - x - 8))
+        let left = min(40, max(31, x - r))
+        let right = min(40, max(31, w - x - r))
         let cornerL = max(0, min(r, x - left))
         let cornerR = max(0, min(r, w - x - right))
         var p = Path()
