@@ -122,6 +122,9 @@ struct ThemesView: View {
         .refreshable { await load() }
         .task(id: app.connected) { await load() }
         .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                NavigationLink { ThemeDiagView() } label: { Image(systemName: "magnifyingglass") }
+            }
             ToolbarItem(placement: .navigationBarTrailing) {
                 if loading {
                     ProgressView()
