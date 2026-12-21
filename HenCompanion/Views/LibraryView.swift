@@ -70,6 +70,7 @@ struct LibraryView: View {
             .padding()
             .hidesTabBarOnScroll()
         }
+        .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Библиотека")
         .navigationDestination(for: GameTitle.self) { GameDetailView(gameId: $0.id) }
@@ -222,6 +223,7 @@ struct GameDetailView: View {
                 NotConnectedView(text: "Игра не найдена в библиотеке")
             }
         }
+        .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Игра")
         .navigationBarTitleDisplayMode(.inline)

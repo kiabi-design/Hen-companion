@@ -33,6 +33,7 @@ struct CapturesView: View {
             .padding()
             .hidesTabBarOnScroll()
         }
+        .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Захваты")
         .refreshable { await app.scanCaptures() }

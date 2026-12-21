@@ -37,7 +37,6 @@ struct RootView: View {
 
     private func page<C: View>(_ index: Int, @ViewBuilder _ content: () -> C) -> some View {
         NavigationStack { content() }
-            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 72) }
             .opacity(tab == index ? 1 : 0)
             .allowsHitTesting(tab == index)
             .accessibilityHidden(tab != index)
@@ -100,6 +99,7 @@ struct MoreView: View {
         }
         .listRowBackground(app.theme.card)
         .scrollContentBackground(.hidden)
+        .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Ещё")
     }

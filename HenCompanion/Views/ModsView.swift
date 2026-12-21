@@ -27,6 +27,7 @@ struct ModsView: View {
         }
         .listRowBackground(app.theme.card)
         .scrollContentBackground(.hidden)
+        .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Моды и плагины")
         .refreshable { await app.loadMods() }

@@ -16,6 +16,7 @@ struct HomeView: View {
             .padding()
             .hidesTabBarOnScroll()
         }
+        .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("HEN Companion")
         .refreshable { await app.connect(); await app.refreshPayload() }

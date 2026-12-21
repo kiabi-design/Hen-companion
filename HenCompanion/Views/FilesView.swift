@@ -164,6 +164,7 @@ struct FilesView: View {
         }
         .listRowBackground(app.theme.card)
         .scrollContentBackground(.hidden)
+        .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Файлы PS4")
         .navigationBarTitleDisplayMode(.inline)

@@ -127,6 +127,7 @@ struct InstallView: View {
             }
             .padding()
         }
+        .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Установка")
         .fileImporter(isPresented: $pickPkg, allowedContentTypes: [.item]) { r in

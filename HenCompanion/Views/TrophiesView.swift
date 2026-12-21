@@ -39,6 +39,7 @@ struct TrophiesView: View {
             .padding()
             .hidesTabBarOnScroll()
         }
+        .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Трофеи")
         .searchable(text: $search, prompt: "Игра")
@@ -216,6 +217,7 @@ struct TrophySetDetailView: View {
                 .padding()
             }
         }
+        .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Трофеи игры")
         .navigationBarTitleDisplayMode(.inline)

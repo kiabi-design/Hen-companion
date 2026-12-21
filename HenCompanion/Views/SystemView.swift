@@ -95,6 +95,7 @@ struct SystemView: View {
             }
             .padding()
         }
+        .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Система")
         .refreshable { await load() }

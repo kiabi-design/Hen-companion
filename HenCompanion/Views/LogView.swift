@@ -28,6 +28,7 @@ struct LogView: View {
         }
         .listRowBackground(app.theme.card)
         .scrollContentBackground(.hidden)
+        .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Журнал")
         .sheet(item: $share) { ShareSheet(items: $0.items) }
@@ -80,6 +81,7 @@ struct SettingsView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Настройки")
     }
