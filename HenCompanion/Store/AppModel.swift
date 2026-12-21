@@ -67,6 +67,7 @@ final class AppModel: ObservableObject {
     @Published var trophies = TrophyData.Result()
     @Published var trophiesLoading = false
     @Published var trophyStatus = ""
+    @Published var trophiesUpdated: Date?
 
     @Published var captures: [Capture] = []
     @Published var capturesLoading = false
@@ -102,6 +103,7 @@ final class AppModel: ObservableObject {
         notifyEnabled = d.object(forKey: "notify") as? Bool ?? true
         favorites = Set(d.stringArray(forKey: "favorites") ?? [])
         loadLibraryCache()
+        loadTrophyCache()
         loadLog()
         loadSessions()
     }
@@ -140,6 +142,24 @@ final class AppModel: ObservableObject {
     }
     private func loadLibraryCache() {
         if let d = try? Data(contentsOf: libURL), let g = try? JSONDecoder().decode([GameTitle].self, from: d) { games = g }
+    }
+
+    private var trophyURL: URL { Paths.support.appendingPathComponent("trophies.json") }
+    private func saveTrophyCache() {
+        if let d = try? JSONEncoder().encode(trophies) {
+            try? d.write(to: trophyURL)
+            let now = Date()
+            trophiesUpdated = now
+            UserDefaults.standard.set(now.timeIntervalSince1970, forKey: "trophies_updated")
+        }
+    }
+    private func loadTrophyCache() {
+        if let d = try? Data(contentsOf: trophyURL), let r = try? JSONDecoder().decode(TrophyData.Result.self, from: d),
+           r.schemaRecognized {
+            trophies = r
+            let t = UserDefaults.standard.double(forKey: "trophies_updated")
+            if t > 0 { trophiesUpdated = Date(timeIntervalSince1970: t) }
+        }
     }
 
     private var sessURL: URL { Paths.support.appendingPathComponent("sessions.json") }
@@ -483,7 +503,7 @@ final class AppModel: ObservableObject {
                     }
                 })
             }
-            games = res.games
+            if !res.games.isEmpty || games.isEmpty { games = res.games }
             saveLibraryCache()
             coverVersion += 1
             libraryStatus = games.isEmpty
@@ -525,8 +545,16 @@ final class AppModel: ObservableObject {
         trophyStatus = "Читаю трофеи…"
         do {
             let (res, diag) = try await runBlocking { try ConsoleService.loadTrophies(ip: target) }
-            trophies = res
-            trophyStatus = res.schemaRecognized ? "" : "База трофеев не найдена или схема не распознана"
+            if res.schemaRecognized {
+                trophies = res
+                trophyStatus = ""
+                saveTrophyCache()
+            } else {
+                // Не затираем сохранённые данные пустым результатом.
+                trophyStatus = trophies.schemaRecognized
+                    ? "Не удалось обновить трофеи — показаны сохранённые данные"
+                    : "База трофеев не найдена или схема не распознана"
+            }
             addLog("trophies", "наборов: \(res.sets.count)\n\(diag)")
         } catch {
             trophyStatus = "Ошибка: \(shortError(error))"
@@ -726,9 +754,11 @@ final class AppModel: ObservableObject {
 
     func clearCaches() {
         let fm = FileManager.default
-        for name in ["covers", "thumbs", "captures", "trophies", "db"] {
+        for name in ["thumbs", "captures", "trophies", "db"] {
             try? fm.removeItem(at: Paths.caches.appendingPathComponent(name))
         }
+        try? fm.removeItem(at: Paths.support.appendingPathComponent("covers"))
+        CoverCache.clear()
         for k in UserDefaults.standard.dictionaryRepresentation().keys where k.hasPrefix("stamp:") {
             UserDefaults.standard.removeObject(forKey: k)
         }

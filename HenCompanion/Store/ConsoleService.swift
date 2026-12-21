@@ -229,7 +229,7 @@ enum ConsoleService {
     // MARK: Обложки
 
     static func coverURL(_ id: String) -> URL {
-        Paths.dir(Paths.caches, "covers").appendingPathComponent("\(id).png")
+        Paths.dir(Paths.support, "covers").appendingPathComponent("\(id).png")
     }
 
     @discardableResult
