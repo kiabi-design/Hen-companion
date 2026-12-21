@@ -15,6 +15,7 @@ struct PayloadsView: View {
                 ForEach(app.remotePayloads + app.localPayloads) { tile($0) }
             }
             .padding()
+            .hidesTabBarOnScroll()
         }
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("")

@@ -37,6 +37,7 @@ struct TrophiesView: View {
                 }
             }
             .padding()
+            .hidesTabBarOnScroll()
         }
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Трофеи")

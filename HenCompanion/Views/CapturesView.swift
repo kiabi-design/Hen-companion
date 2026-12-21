@@ -31,6 +31,7 @@ struct CapturesView: View {
                 }
             }
             .padding()
+            .hidesTabBarOnScroll()
         }
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Захваты")

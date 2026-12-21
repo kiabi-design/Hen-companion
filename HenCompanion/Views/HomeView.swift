@@ -14,6 +14,7 @@ struct HomeView: View {
                 diagCard
             }
             .padding()
+            .hidesTabBarOnScroll()
         }
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("HEN Companion")

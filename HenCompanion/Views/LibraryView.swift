@@ -68,6 +68,7 @@ struct LibraryView: View {
                 }
             }
             .padding()
+            .hidesTabBarOnScroll()
         }
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Библиотека")

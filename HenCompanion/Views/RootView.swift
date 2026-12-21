@@ -3,6 +3,7 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject var app: AppModel
     @State private var tab = 0
+    @Namespace private var selection
 
     private let items: [(String, String)] = [
         ("Главная", "house.fill"),
@@ -14,15 +15,17 @@ struct RootView: View {
     ]
 
     var body: some View {
-        ZStack {
-            page(0) { HomeView() }
-            page(1) { LibraryView() }
-            page(2) { TrophiesView() }
-            page(3) { CapturesView() }
-            page(4) { PayloadsView() }
-            page(5) { MoreView() }
+        ZStack(alignment: .bottom) {
+            ZStack {
+                page(0) { HomeView() }
+                page(1) { LibraryView() }
+                page(2) { TrophiesView() }
+                page(3) { CapturesView() }
+                page(4) { PayloadsView() }
+                page(5) { MoreView() }
+            }
+            tabBar
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { tabBar }
         .background(app.theme.bg.ignoresSafeArea())
         .tint(app.theme.accent)
         .preferredColorScheme(.dark)
@@ -34,6 +37,7 @@ struct RootView: View {
 
     private func page<C: View>(_ index: Int, @ViewBuilder _ content: () -> C) -> some View {
         NavigationStack { content() }
+            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 72) }
             .opacity(tab == index ? 1 : 0)
             .allowsHitTesting(tab == index)
             .accessibilityHidden(tab != index)
@@ -43,20 +47,38 @@ struct RootView: View {
     private var tabBar: some View {
         HStack(spacing: 0) {
             ForEach(0..<items.count, id: \.self) { i in
-                Button { tab = i } label: {
+                Button {
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                        tab = i
+                        app.tabBarHidden = false
+                    }
+                } label: {
                     VStack(spacing: 3) {
-                        Image(systemName: items[i].1).font(.system(size: 20))
+                        Image(systemName: items[i].1).font(.system(size: 19, weight: .medium))
                         Text(items[i].0).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
-                    .foregroundColor(tab == i ? app.theme.accent : app.theme.muted)
+                    .background {
+                        if tab == i {
+                            Capsule().fill(Color.white.opacity(0.13))
+                                .matchedGeometryEffect(id: "selected", in: selection)
+                        }
+                    }
+                    .foregroundColor(tab == i ? app.theme.accent : Color.white.opacity(0.78))
                 }
+                .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 4)
-        .background(app.theme.card.opacity(0.97).ignoresSafeArea(edges: .bottom))
-        .overlay(Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5), alignment: .top)
+        .padding(5)
+        .background(.ultraThinMaterial, in: Capsule())
+        .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.8))
+        .shadow(color: .black.opacity(0.35), radius: 14, x: 0, y: 6)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 4)
+        .offset(y: app.tabBarHidden ? 150 : 0)
+        .opacity(app.tabBarHidden ? 0 : 1)
+        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: app.tabBarHidden)
     }
 }
 
