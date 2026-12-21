@@ -64,7 +64,7 @@ struct RootView: View {
     }
 
     private var tabBar: some View {
-        LiquidTabBar(items: items, selected: tab) { i in
+        LiquidTabBar(items: items, selected: tab, theme: app.theme) { i in
             visited.insert(i)
             tab = i
             bar.hidden = false
@@ -81,6 +81,7 @@ struct RootView: View {
 struct LiquidTabBar: View {
     let items: [(String, String)]
     let selected: Int
+    let theme: Theme
     let onSelect: (Int) -> Void
 
     private static let spring = Animation.spring(response: 0.42, dampingFraction: 0.74)
@@ -102,12 +103,14 @@ struct LiquidTabBar: View {
             let shape = NotchedBar(notchX: x)
 
             ZStack(alignment: .topLeading) {
+                // Полупрозрачное стекло в цветах темы: содержимое под меню видно.
                 shape.fill(.ultraThinMaterial)
+                    .opacity(0.8)
                     .overlay(shape.fill(LinearGradient(
-                        colors: [Color(hex: 0x4B34B8).opacity(0.75), Color(hex: 0x2A2170).opacity(0.65), Color(hex: 0x1D3350).opacity(0.75)],
+                        colors: [theme.accent.opacity(0.30), theme.card.opacity(0.35), theme.accent.opacity(0.18)],
                         startPoint: .leading, endPoint: .trailing)))
-                    .overlay(shape.stroke(Color.white.opacity(0.28), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
+                    .overlay(shape.stroke(theme.accent.opacity(0.55), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.3), radius: 12, y: 6)
                     .frame(height: barHeight)
                     .offset(y: top)
 
@@ -115,7 +118,7 @@ struct LiquidTabBar: View {
                     let cx = inset + step * CGFloat(i)
                     Image(systemName: items[i].1)
                         .font(.system(size: 20))
-                        .foregroundColor(.white.opacity(0.9))
+                        .foregroundColor(theme.text.opacity(0.9))
                         .opacity(i == active ? 0 : 1)
                         .frame(width: step, height: barHeight)
                         .position(x: cx, y: top + barHeight / 2)
@@ -126,13 +129,13 @@ struct LiquidTabBar: View {
 
                 Text(items[active].0)
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(Color(hex: 0xA99BFF))
+                    .foregroundColor(theme.text)
                     .fixedSize()
                     .position(x: x, y: top + barHeight - 14)
                     .accessibilityHidden(true)
 
                 Circle()
-                    .fill(LinearGradient(colors: [Color(hex: 0xB3A4E8), Color(hex: 0x8C7CC9)],
+                    .fill(LinearGradient(colors: [theme.accent, theme.accent.opacity(0.7)],
                                          startPoint: .topLeading, endPoint: .bottomTrailing))
                     .overlay(Circle().stroke(Color.white.opacity(0.45), lineWidth: 1))
                     .overlay(Image(systemName: items[active].1).font(.system(size: 21, weight: .medium)).foregroundColor(.white))
