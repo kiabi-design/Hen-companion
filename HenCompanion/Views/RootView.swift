@@ -10,6 +10,7 @@ struct RootView: View {
         ("Библиотека", "square.grid.2x2.fill"),
         ("Трофеи", "trophy.fill"),
         ("Захваты", "photo.on.rectangle"),
+        ("Темы", "paintpalette.fill"),
         ("Payload'ы", "bolt.fill"),
         ("Ещё", "ellipsis.circle.fill")
     ]
@@ -21,8 +22,9 @@ struct RootView: View {
                 page(1) { LibraryView() }
                 page(2) { TrophiesView() }
                 page(3) { CapturesView() }
-                page(4) { PayloadsView() }
-                page(5) { MoreView() }
+                page(4) { ThemesView() }
+                page(5) { PayloadsView() }
+                page(6) { MoreView() }
             }
             tabBar
         }
