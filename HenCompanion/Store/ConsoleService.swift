@@ -828,14 +828,6 @@ enum ConsoleService {
         for root in ["/data/GoldHEN/payloads", "/data/payloads", "/data/etaHEN/payloads"] {
             walk(root, depth: 0)
         }
-        // Файлы прямо в /data (без захода в подпапки)
-        if let entries = try? ftp.listEntries("/data") {
-            for e in entries where !e.directory && e.size > 0 && e.size <= 32 * 1024 * 1024
-                && exts.contains((e.name.lowercased() as NSString).pathExtension) {
-                let path = "/data/" + e.name
-                if seen.insert(path).inserted { out.append(PayloadFile(name: e.name, path: path, size: e.size, remote: true)) }
-            }
-        }
         // Один и тот же файл (имя + размер) показываем один раз.
         var keys = Set<String>()
         let unique = out.filter { keys.insert($0.name.lowercased() + "|\($0.size)").inserted }
