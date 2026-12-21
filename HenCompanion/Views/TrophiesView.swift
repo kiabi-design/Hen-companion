@@ -12,7 +12,7 @@ struct TrophiesView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 14) {
+            LazyVStack(spacing: 14) {
                 if app.trophiesLoading { ProgressView("Читаю трофеи…") }
                 if !app.trophyStatus.isEmpty && !app.trophiesLoading {
                     Text(app.trophyStatus).font(.subheadline).foregroundColor(app.theme.muted)
@@ -42,7 +42,7 @@ struct TrophiesView: View {
         .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Трофеи")
-        .searchable(text: $search, prompt: "Игра")
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Игра")
         .refreshable { await app.loadTrophies() }
         .task { if app.trophies.sets.isEmpty && app.connected { await app.loadTrophies() } }
     }
@@ -160,7 +160,7 @@ struct TrophySetDetailView: View {
     var body: some View {
         ScrollView {
             if let s = set {
-                VStack(spacing: 12) {
+                LazyVStack(spacing: 12) {
                     if !s.titleId.isEmpty { CoverView(id: s.titleId).frame(width: 110).cornerRadius(14) }
                     Text(s.name).font(.title3.bold()).multilineTextAlignment(.center).foregroundColor(app.theme.text)
                     ProgressView(value: Double(s.progress) / 100)

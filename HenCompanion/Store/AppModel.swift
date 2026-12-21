@@ -43,7 +43,6 @@ final class AppModel: ObservableObject {
     @Published var showPickConsole = false
     @Published var showManualIP = false
     @Published var toast: String?
-    @Published var tabBarHidden = false
 
     // MARK: Payload
     @Published var payloadAsk = false
@@ -94,6 +93,7 @@ final class AppModel: ObservableObject {
     @Published var diagBusy = false
 
     private var pollTask: Task<Void, Never>?
+    private var activeThumbs = 0
     private var discoveryCancelled = Box<Bool>(false)
     private var currentTitle = ""
     private var currentStart = Date()
@@ -227,6 +227,7 @@ final class AppModel: ObservableObject {
         let found: [String] = (try? await runBlocking {
             NetworkUtil.discover(isCancelled: { cancelFlag.withLock { $0 } },
                                  progress: { [weak self] d, t in
+                guard d % 8 == 0 || d == t else { return }
                 Task { @MainActor in self?.discoveryProgress = Double(d) / Double(t) }
             })
         }) ?? []
@@ -304,7 +305,9 @@ final class AppModel: ObservableObject {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                // Без payload опрашиваем реже.
+                let seconds: UInt64 = self?.payload == nil ? 15 : 5
+                try? await Task.sleep(nanoseconds: seconds * 1_000_000_000)
                 guard let self = self, self.connected else { return }
                 await self.refreshPayload()
             }
@@ -315,10 +318,19 @@ final class AppModel: ObservableObject {
         let target = ip
         if target.isEmpty { return }
         let st = try? await runBlocking { PayloadClient.probe(ip: target) }
-        payload = st ?? nil
-        lastUpdate = Date()
-        if let p = payload { handlePayloadStatus(p) }
+        let new: PayloadClient.Status? = st ?? nil
+        // Публикуем только заметные изменения (или раз в 30 с), иначе весь интерфейс перерисовывается при каждом опросе.
+        if statusKey(new) != statusKey(payload) || Date().timeIntervalSince(lastUpdate ?? .distantPast) >= 30 {
+            payload = new
+            lastUpdate = Date()
+        }
+        if let p = new { handlePayloadStatus(p) }
         else { endCurrentSession() }
+    }
+
+    private func statusKey(_ p: PayloadClient.Status?) -> String {
+        guard let p = p else { return "" }
+        return "\(p.version)|\(p.titleId)|\(p.userName)|\(p.tempC)|\(p.socTempC)|\(p.fanPercent)"
     }
 
     private func handlePayloadStatus(_ p: PayloadClient.Status) {
@@ -502,9 +514,16 @@ final class AppModel: ObservableObject {
         libraryStatus = games.isEmpty ? "Читаю список игр…" : "Обновляю (\(games.count) в кэше)…"
         addLog("library", force ? "обновление библиотеки (принудительно)" : "обновление библиотеки")
         let cached = games
+        let lastProgress = Box<Date>(.distantPast)
         do {
             let res = try await runBlocking {
                 try ConsoleService.loadLibrary(ip: target, cached: cached, force: force, progress: { [weak self] d, t in
+                    let show = lastProgress.withLock { last -> Bool in
+                        if d < t && Date().timeIntervalSince(last) < 0.3 { return false }
+                        last = Date()
+                        return true
+                    }
+                    guard show else { return }
                     Task { @MainActor in
                         self?.libraryProgress = Double(d) / Double(max(t, 1))
                         self?.libraryStatus = "Читаю библиотеку: \(d) из \(t)"
@@ -513,6 +532,7 @@ final class AppModel: ObservableObject {
             }
             if !res.games.isEmpty || games.isEmpty { games = res.games }
             saveLibraryCache()
+            CoverCache.forgetMisses()
             coverVersion += 1
             libraryStatus = games.isEmpty
                 ? "PS4 ответила, но игр не найдено. Нажмите «Проверить FTP» на Главной."
@@ -593,6 +613,13 @@ final class AppModel: ObservableObject {
         let key = c.remotePath as NSString
         if let img = thumbCache.object(forKey: key) { return img }
         let target = ip
+        // Не больше двух загрузок одновременно; ушедшие с экрана ячейки пропускаем.
+        while activeThumbs >= 2 {
+            try? await Task.sleep(nanoseconds: 150_000_000)
+            if Task.isCancelled { return nil }
+        }
+        activeThumbs += 1
+        defer { activeThumbs -= 1 }
         let data: Data? = try? await runBlocking { ConsoleService.fetchThumb(ip: target, capture: c) }
         if let d = data, let img = UIImage(data: d) {
             thumbCache.setObject(img, forKey: key)

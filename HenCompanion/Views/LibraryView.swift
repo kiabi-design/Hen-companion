@@ -58,10 +58,11 @@ struct LibraryView: View {
                         Text(app.libraryStatus).font(.footnote).foregroundColor(app.theme.warn).multilineTextAlignment(.center)
                     }
                 } else {
-                    Text("\(filtered.count) шт.").font(.caption).foregroundColor(app.theme.muted)
+                    let list = filtered
+                    Text("\(list.count) шт.").font(.caption).foregroundColor(app.theme.muted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 14) {
-                        ForEach(filtered) { g in
+                        ForEach(list) { g in
                             NavigationLink(value: g) { tile(g) }.buttonStyle(.plain)
                         }
                     }
@@ -74,7 +75,7 @@ struct LibraryView: View {
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Библиотека")
         .navigationDestination(for: GameTitle.self) { GameDetailView(gameId: $0.id) }
-        .searchable(text: $search, prompt: "Название или ID")
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Название или ID")
         .refreshable { await app.loadLibrary(force: false) }
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {

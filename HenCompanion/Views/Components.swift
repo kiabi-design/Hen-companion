@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import ImageIO
 
 struct Card<Content: View>: View {
     @EnvironmentObject var app: AppModel
@@ -91,18 +92,35 @@ struct KeyValueRow: View {
 }
 
 enum CoverCache {
-    static let cache = NSCache<NSString, UIImage>()
+    static let cache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.totalCostLimit = 64 * 1024 * 1024
+        return c
+    }()
+    private static var missing = Set<String>()
+
     static func image(_ id: String) -> UIImage? {
         let key = id as NSString
         if let i = cache.object(forKey: key) { return i }
-        let url = ConsoleService.coverURL(id)
-        if let img = UIImage(contentsOfFile: url.path) {
-            cache.setObject(img, forKey: key)
-            return img
+        if missing.contains(id) { return nil }
+        // Декодируем сразу уменьшенную копию: меньше памяти и нагрузки при прокрутке.
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: 512
+        ]
+        guard let src = CGImageSourceCreateWithURL(ConsoleService.coverURL(id) as CFURL, nil),
+              let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, options as CFDictionary) else {
+            missing.insert(id)
+            return nil
         }
-        return nil
+        let img = UIImage(cgImage: cg)
+        cache.setObject(img, forKey: key, cost: cg.bytesPerRow * cg.height)
+        return img
     }
-    static func clear() { cache.removeAllObjects() }
+    static func forgetMisses() { missing.removeAll() }
+    static func clear() { cache.removeAllObjects(); missing.removeAll() }
 }
 
 struct CoverView: View {

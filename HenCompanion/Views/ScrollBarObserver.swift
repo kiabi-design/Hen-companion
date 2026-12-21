@@ -1,48 +1,43 @@
 import SwiftUI
 import UIKit
 
-/// Следит за прокруткой ближайшего UIScrollView и сообщает: прятать нижнее меню или показать.
+/// Состояние нижнего меню отдельно от AppModel, чтобы прокрутка не перерисовывала всё приложение.
+@MainActor
+final class TabBarState: ObservableObject {
+    @Published var hidden = false
+}
+
+/// Следит за прокруткой ближайшего UIScrollView через KVO: без таймеров, работает только во время прокрутки.
 @MainActor
 final class ScrollProbeView: UIView {
     var onChange: ((Bool) -> Void)?
-    private var link: CADisplayLink?
-    private weak var scrollView: UIScrollView?
+    private var observation: NSKeyValueObservation?
     private var last: CGFloat = 0
     private var accum: CGFloat = 0
-    private var barHidden = false
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window != nil { start() } else { stop() }
+        observation = nil
+        if window != nil {
+            DispatchQueue.main.async { [weak self] in self?.attach() }
+        }
     }
 
-    private func start() {
-        stop()
-        let l = CADisplayLink(target: ProbeTarget(self), selector: #selector(ProbeTarget.tick(_:)))
-        l.add(to: .main, forMode: .common)
-        link = l
-    }
-
-    private func stop() {
-        link?.invalidate()
-        link = nil
-    }
-
-    private func findScrollView() -> UIScrollView? {
+    private func attach() {
         var v: UIView? = superview
         while let cur = v {
-            if let sv = cur as? UIScrollView { return sv }
+            if let sv = cur as? UIScrollView {
+                last = sv.contentOffset.y
+                observation = sv.observe(\.contentOffset) { [weak self] sv, _ in
+                    MainActor.assumeIsolated { self?.step(sv) }
+                }
+                return
+            }
             v = cur.superview
         }
-        return nil
     }
 
-    func step() {
-        guard let sv = scrollView, sv.window != nil else {
-            scrollView = findScrollView()
-            if let sv = scrollView { last = sv.contentOffset.y }
-            return
-        }
+    private func step(_ sv: UIScrollView) {
         let y = sv.contentOffset.y
         let delta = y - last
         if abs(delta) < 0.5 { return }
@@ -59,20 +54,8 @@ final class ScrollProbeView: UIView {
     }
 
     private func setHidden(_ h: Bool) {
-        if h != barHidden {
-            barHidden = h
-            onChange?(h)
-        }
-    }
-}
-
-@MainActor
-final class ProbeTarget: NSObject {
-    private weak var owner: ScrollProbeView?
-    init(_ owner: ScrollProbeView) { self.owner = owner }
-    @objc func tick(_ link: CADisplayLink) {
-        guard let o = owner else { link.invalidate(); return }
-        o.step()
+        // Не меняем состояние SwiftUI прямо во время layout.
+        DispatchQueue.main.async { [weak self] in self?.onChange?(h) }
     }
 }
 
@@ -89,12 +72,12 @@ struct ScrollBarObserver: UIViewRepresentable {
 }
 
 struct HideTabBarOnScroll: ViewModifier {
-    @EnvironmentObject var app: AppModel
+    @EnvironmentObject var bar: TabBarState
     func body(content: Content) -> some View {
-        let model = app
+        let state = bar
         return content.background(
             ScrollBarObserver { hidden in
-                if model.tabBarHidden != hidden { model.tabBarHidden = hidden }
+                if state.hidden != hidden { state.hidden = hidden }
             }
             .frame(width: 0, height: 0)
         )

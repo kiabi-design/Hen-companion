@@ -3,6 +3,8 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject var app: AppModel
     @State private var tab = 0
+    @State private var visited: Set<Int> = [0]
+    @StateObject private var bar = TabBarState()
     @Namespace private var selection
 
     private let items: [(String, String)] = [
@@ -10,7 +12,6 @@ struct RootView: View {
         ("Библиотека", "square.grid.2x2.fill"),
         ("Трофеи", "trophy.fill"),
         ("Захваты", "photo.on.rectangle"),
-        ("Темы", "paintpalette.fill"),
         ("Payload'ы", "bolt.fill"),
         ("Ещё", "ellipsis.circle.fill")
     ]
@@ -22,12 +23,12 @@ struct RootView: View {
                 page(1) { LibraryView() }
                 page(2) { TrophiesView() }
                 page(3) { CapturesView() }
-                page(4) { ThemesView() }
-                page(5) { PayloadsView() }
-                page(6) { MoreView() }
+                page(4) { PayloadsView() }
+                page(5) { MoreView() }
             }
             tabBar
         }
+        .environmentObject(bar)
         .background(app.theme.bg.ignoresSafeArea())
         .tint(app.theme.accent)
         .preferredColorScheme(.dark)
@@ -38,7 +39,10 @@ struct RootView: View {
     }
 
     private func page<C: View>(_ index: Int, @ViewBuilder _ content: () -> C) -> some View {
-        NavigationStack { content() }
+        // Вкладка создаётся только после первого открытия.
+        ZStack {
+            if visited.contains(index) { NavigationStack { content() } }
+        }
             .opacity(tab == index ? 1 : 0)
             .allowsHitTesting(tab == index)
             .accessibilityHidden(tab != index)
@@ -50,8 +54,9 @@ struct RootView: View {
             ForEach(0..<items.count, id: \.self) { i in
                 Button {
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                        visited.insert(i)
                         tab = i
-                        app.tabBarHidden = false
+                        bar.hidden = false
                     }
                 } label: {
                     VStack(spacing: 3) {
@@ -77,9 +82,9 @@ struct RootView: View {
         .shadow(color: .black.opacity(0.35), radius: 14, x: 0, y: 6)
         .padding(.horizontal, 12)
         .padding(.bottom, 4)
-        .offset(y: app.tabBarHidden ? 150 : 0)
-        .opacity(app.tabBarHidden ? 0 : 1)
-        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: app.tabBarHidden)
+        .offset(y: bar.hidden ? 150 : 0)
+        .opacity(bar.hidden ? 0 : 1)
+        .animation(.spring(response: 0.4, dampingFraction: 0.86), value: bar.hidden)
     }
 }
 
