@@ -166,7 +166,7 @@ struct ToastOverlay: View {
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(Color.black.opacity(0.85))
                     .cornerRadius(20)
-                    .padding(.bottom, 70)
+                    .padding(.bottom, 100)
                     .padding(.horizontal, 20)
                     .transition(.opacity)
             }

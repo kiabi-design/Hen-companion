@@ -6,15 +6,14 @@ struct RootView: View {
     @State private var tab = 0
     @State private var visited: Set<Int> = [0]
     @StateObject private var bar = TabBarState()
-    @Namespace private var selection
 
     private let items: [(String, String)] = [
-        ("Главная", "house.fill"),
-        ("Библиотека", "square.grid.2x2.fill"),
-        ("Трофеи", "trophy.fill"),
+        ("Главная", "house"),
+        ("Библиотека", "square.grid.2x2"),
+        ("Трофеи", "trophy"),
         ("Захваты", "photo.on.rectangle"),
-        ("Payload'ы", "bolt.fill"),
-        ("Ещё", "ellipsis.circle.fill")
+        ("Payload'ы", "bolt"),
+        ("Ещё", "ellipsis.circle")
     ]
 
     var body: some View {
@@ -65,41 +64,146 @@ struct RootView: View {
     }
 
     private var tabBar: some View {
-        HStack(spacing: 0) {
-            ForEach(0..<items.count, id: \.self) { i in
-                Button {
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
-                        visited.insert(i)
-                        tab = i
-                        bar.hidden = false
-                    }
-                } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: items[i].1).font(.system(size: 19, weight: .medium))
-                        Text(items[i].0).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background {
-                        if tab == i {
-                            Capsule().fill(Color.white.opacity(0.13))
-                                .matchedGeometryEffect(id: "selected", in: selection)
-                        }
-                    }
-                    .foregroundColor(tab == i ? app.theme.accent : Color.white.opacity(0.78))
-                }
-                .buttonStyle(.plain)
-            }
+        LiquidTabBar(items: items, selected: tab) { i in
+            visited.insert(i)
+            tab = i
+            bar.hidden = false
         }
-        .padding(5)
-        .background(.ultraThinMaterial, in: Capsule())
-        .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 0.8))
-        .shadow(color: .black.opacity(0.35), radius: 14, x: 0, y: 6)
         .padding(.horizontal, 12)
         .padding(.bottom, 4)
         .offset(y: bar.hidden ? 150 : 0)
         .opacity(bar.hidden ? 0 : 1)
         .animation(.spring(response: 0.4, dampingFraction: 0.86), value: bar.hidden)
+    }
+}
+
+/// Панель с выемкой и кружком. Тап переносит кружок, при перетаскивании он идёт за пальцем.
+struct LiquidTabBar: View {
+    let items: [(String, String)]
+    let selected: Int
+    let onSelect: (Int) -> Void
+
+    private static let spring = Animation.spring(response: 0.42, dampingFraction: 0.74)
+    @GestureState(resetTransaction: Transaction(animation: LiquidTabBar.spring)) private var fingerX: CGFloat?
+
+    private let barHeight: CGFloat = 66
+    private let bubble: CGFloat = 52
+    private let inset: CGFloat = 46   // от края до центра крайнего значка
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let step = (width - inset * 2) / CGFloat(max(items.count - 1, 1))
+            let clamp = { (x: CGFloat) in min(max(x, inset), width - inset) }
+            let index = { (x: CGFloat) in Int(((clamp(x) - inset) / step).rounded()) }
+            let x = fingerX.map(clamp) ?? (inset + step * CGFloat(selected))
+            let active = fingerX.map(index) ?? selected
+            let top = bubble / 2
+            let shape = NotchedBar(notchX: x)
+
+            ZStack(alignment: .topLeading) {
+                shape.fill(.ultraThinMaterial)
+                    .overlay(shape.fill(LinearGradient(
+                        colors: [Color(hex: 0x4B34B8).opacity(0.75), Color(hex: 0x2A2170).opacity(0.65), Color(hex: 0x1D3350).opacity(0.75)],
+                        startPoint: .leading, endPoint: .trailing)))
+                    .overlay(shape.stroke(Color.white.opacity(0.28), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.35), radius: 12, y: 6)
+                    .frame(height: barHeight)
+                    .offset(y: top)
+
+                ForEach(items.indices, id: \.self) { i in
+                    let cx = inset + step * CGFloat(i)
+                    Image(systemName: items[i].1)
+                        .font(.system(size: 20))
+                        .foregroundColor(.white.opacity(0.9))
+                        .opacity(i == active ? 0 : 1)
+                        .frame(width: step, height: barHeight)
+                        .position(x: cx, y: top + barHeight / 2)
+                        .accessibilityLabel(items[i].0)
+                        .accessibilityAddTraits(i == selected ? [.isButton, .isSelected] : .isButton)
+                        .accessibilityAction { select(i) }
+                }
+
+                Text(items[active].0)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Color(hex: 0xA99BFF))
+                    .fixedSize()
+                    .position(x: x, y: top + barHeight - 14)
+                    .accessibilityHidden(true)
+
+                Circle()
+                    .fill(LinearGradient(colors: [Color(hex: 0xB3A4E8), Color(hex: 0x8C7CC9)],
+                                         startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay(Circle().stroke(Color.white.opacity(0.45), lineWidth: 1))
+                    .overlay(Image(systemName: items[active].1).font(.system(size: 21, weight: .medium)).foregroundColor(.white))
+                    .frame(width: bubble, height: bubble)
+                    .position(x: x, y: top)
+                    .accessibilityHidden(true)
+            }
+            // Касания ловят только панель и кружок, пустое место над панелью остаётся списку.
+            .contentShape(TouchArea(top: top, bubbleX: x))
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .updating($fingerX) { value, state, transaction in
+                        transaction.animation = .interactiveSpring(response: 0.28, dampingFraction: 0.8)
+                        state = value.location.x
+                    }
+                    .onEnded { select(index($0.location.x)) }
+            )
+        }
+        .frame(height: barHeight + bubble / 2)
+        .frame(maxWidth: 520)
+    }
+
+    private func select(_ i: Int) {
+        if i != selected { UISelectionFeedbackGenerator().selectionChanged() }
+        withAnimation(Self.spring) { onSelect(i) }
+    }
+}
+
+private struct TouchArea: Shape {
+    let top: CGFloat
+    let bubbleX: CGFloat
+    func path(in rect: CGRect) -> Path {
+        var p = Path(CGRect(x: 0, y: top, width: rect.width, height: rect.height - top))
+        p.addEllipse(in: CGRect(x: bubbleX - top, y: 0, width: top * 2, height: top * 2))
+        return p
+    }
+}
+
+/// Скруглённый прямоугольник с плавной выемкой под кружок.
+private struct NotchedBar: Shape {
+    var notchX: CGFloat
+    var animatableData: CGFloat {
+        get { notchX }
+        set { notchX = newValue }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let r: CGFloat = 20
+        let w = rect.width, h = rect.height, x = notchX
+        // У крайних значков плечо выемки короче, чтобы не налезать на угол.
+        let left = min(40, max(31, x - 8))
+        let right = min(40, max(31, w - x - 8))
+        let cornerL = max(0, min(r, x - left))
+        let cornerR = max(0, min(r, w - x - right))
+        var p = Path()
+        p.move(to: CGPoint(x: cornerL, y: 0))
+        p.addLine(to: CGPoint(x: x - left, y: 0))
+        p.addCurve(to: CGPoint(x: x - 30, y: 9), control1: CGPoint(x: x - 32, y: 0), control2: CGPoint(x: x - 31, y: 4))
+        p.addCurve(to: CGPoint(x: x, y: 33), control1: CGPoint(x: x - 25, y: 24), control2: CGPoint(x: x - 14, y: 33))
+        p.addCurve(to: CGPoint(x: x + 30, y: 9), control1: CGPoint(x: x + 14, y: 33), control2: CGPoint(x: x + 25, y: 24))
+        p.addCurve(to: CGPoint(x: x + right, y: 0), control1: CGPoint(x: x + 31, y: 4), control2: CGPoint(x: x + 32, y: 0))
+        p.addLine(to: CGPoint(x: w - cornerR, y: 0))
+        p.addQuadCurve(to: CGPoint(x: w, y: cornerR), control: CGPoint(x: w, y: 0))
+        p.addLine(to: CGPoint(x: w, y: h - r))
+        p.addQuadCurve(to: CGPoint(x: w - r, y: h), control: CGPoint(x: w, y: h))
+        p.addLine(to: CGPoint(x: r, y: h))
+        p.addQuadCurve(to: CGPoint(x: 0, y: h - r), control: CGPoint(x: 0, y: h))
+        p.addLine(to: CGPoint(x: 0, y: cornerL))
+        p.addQuadCurve(to: CGPoint(x: cornerL, y: 0), control: CGPoint(x: 0, y: 0))
+        p.closeSubpath()
+        return p
     }
 }
 
