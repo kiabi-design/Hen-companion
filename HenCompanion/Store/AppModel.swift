@@ -471,7 +471,7 @@ final class AppModel: ObservableObject {
         do {
             try await runBlocking { try PayloadClient.sendToBinLoader(ip: target, payload: data) }
             addLog("payload", L("отправлен \(url.lastPathComponent) (\(data.count) Б)", "sent \(url.lastPathComponent) (\(data.count) B)"))
-            showToast(L("Отправлено: \(url.lastPathComponent)", "Sent: \(url.lastPathComponent)"))
+            showToast(L("Отправлено: \(Self.payloadTitle(url.lastPathComponent))", "Sent: \(Self.payloadTitle(url.lastPathComponent))"))
         } catch {
             showToast(L("Ошибка: \(shortError(error))", "Error: \(shortError(error))"))
         }
@@ -762,7 +762,14 @@ final class AppModel: ObservableObject {
 
     func payloadName(_ f: PayloadFile) -> String {
         let n = payloadMeta[f.id]?.name?.trimmingCharacters(in: .whitespaces) ?? ""
-        return n.isEmpty ? f.name : n
+        return n.isEmpty ? Self.payloadTitle(f.name) : n
+    }
+
+    /// Имя пейлоада без расширения .bin/.elf (сам файл не переименовывается).
+    static func payloadTitle(_ file: String) -> String {
+        let ns = file as NSString
+        let ext = ns.pathExtension.lowercased()
+        return (ext == "bin" || ext == "elf") && !ns.deletingPathExtension.isEmpty ? ns.deletingPathExtension : file
     }
 
     func payloadSymbol(_ f: PayloadFile) -> String { payloadMeta[f.id]?.symbol ?? "bolt.fill" }
@@ -849,7 +856,7 @@ final class AppModel: ObservableObject {
             try? FileManager.default.removeItem(at: dest)
             try FileManager.default.copyItem(at: url, to: dest)
             loadLocalPayloads()
-            showToast(L("Добавлено: \(url.lastPathComponent)", "Added: \(url.lastPathComponent)"))
+            showToast(L("Добавлено: \(Self.payloadTitle(url.lastPathComponent))", "Added: \(Self.payloadTitle(url.lastPathComponent))"))
         } catch {
             showToast(L("Не удалось добавить: \(shortError(error))", "Could not add: \(shortError(error))"))
         }
