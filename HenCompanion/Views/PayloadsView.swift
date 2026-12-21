@@ -20,7 +20,7 @@ struct PayloadsView: View {
                 if app.payloadsLoading { ProgressView() }
                 if app.remotePayloads.isEmpty && !app.payloadsLoading {
                     Text(app.connected
-                         ? "Файлы .bin/.elf не найдены в /data/GoldHEN/payloads, /data/payloads и /data."
+                         ? "Файлы .bin/.elf не найдены в /data/GoldHEN/payloads, /data/payloads и /data/etaHEN/payloads."
                          : "Подключитесь к PS4, чтобы увидеть payload'ы на консоли.")
                         .font(.footnote).foregroundColor(app.theme.muted)
                         .frame(maxWidth: .infinity, alignment: .leading)
