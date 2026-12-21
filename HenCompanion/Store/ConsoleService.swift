@@ -803,4 +803,47 @@ enum ConsoleService {
         }
         return out
     }
+
+    // MARK: Payload-файлы
+
+    static func scanPayloads(ip: String) throws -> [PayloadFile] {
+        let ftp = FtpClient(host: ip)
+        try ftp.connect()
+        defer { ftp.close() }
+        var out: [PayloadFile] = []
+        var seen = Set<String>()
+        let exts = ["bin", "elf"]
+        func walk(_ dir: String, depth: Int) {
+            guard depth <= 2, let entries = try? ftp.listEntries(dir) else { return }
+            for e in entries {
+                let path = dir + "/" + e.name
+                if e.directory {
+                    walk(path, depth: depth + 1)
+                } else if exts.contains((e.name.lowercased() as NSString).pathExtension),
+                          e.size > 0, e.size <= 32 * 1024 * 1024, seen.insert(path).inserted {
+                    out.append(PayloadFile(name: e.name, path: path, size: e.size, remote: true))
+                }
+            }
+        }
+        for root in ["/data/GoldHEN/payloads", "/data/payloads", "/data/etaHEN/payloads",
+                     "/user/data/payloads", "/user/data/GoldHEN/payloads"] {
+            walk(root, depth: 0)
+        }
+        // Файлы прямо в /data (без захода в подпапки)
+        if let entries = try? ftp.listEntries("/data") {
+            for e in entries where !e.directory && e.size > 0 && e.size <= 32 * 1024 * 1024
+                && exts.contains((e.name.lowercased() as NSString).pathExtension) {
+                let path = "/data/" + e.name
+                if seen.insert(path).inserted { out.append(PayloadFile(name: e.name, path: path, size: e.size, remote: true)) }
+            }
+        }
+        return out.sorted { $0.name.lowercased() < $1.name.lowercased() }
+    }
+
+    static func fetchRemotePayload(ip: String, path: String) throws -> Data {
+        let ftp = FtpClient(host: ip)
+        try ftp.connect()
+        defer { ftp.close() }
+        return try ftp.download(path, maxBytes: 32 * 1024 * 1024)
+    }
 }
