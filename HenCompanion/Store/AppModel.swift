@@ -43,6 +43,7 @@ final class AppModel: ObservableObject {
     @Published var showPickConsole = false
     @Published var showManualIP = false
     @Published var toast: String?
+    @Published var tabBarHidden = false
 
     // MARK: Payload
     @Published var payloadAsk = false
