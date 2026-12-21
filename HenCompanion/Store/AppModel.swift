@@ -43,6 +43,7 @@ final class AppModel: ObservableObject {
     @Published var showPickConsole = false
     @Published var showManualIP = false
     @Published var toast: String?
+    @Published var incomingPkg: IncomingPkg?
     @Published var availableUpdate: AppUpdate?
     @Published var checkingUpdate = false
 

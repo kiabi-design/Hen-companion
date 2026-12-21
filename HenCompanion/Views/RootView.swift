@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct RootView: View {
     @EnvironmentObject var app: AppModel
@@ -32,6 +33,18 @@ struct RootView: View {
         .background(app.theme.bg.ignoresSafeArea())
         .tint(app.theme.accent)
         .preferredColorScheme(.dark)
+        // Перетаскивание файлов из «Файлов» и других приложений.
+        .onDrop(of: [.data, .item], isTargeted: nil) { providers in
+            app.receiveDrop(providers)
+            return true
+        }
+        .sheet(item: $app.incomingPkg) { pkg in
+            NavigationStack { InstallView(initialPkg: pkg.url) }
+                .environmentObject(app)
+                .environmentObject(bar)
+                .preferredColorScheme(.dark)
+                .onDisappear { removeTemporaryCopy(pkg.url) }
+        }
         .overlay(UpdateOverlay())
         .overlay(ToastOverlay())
         .task { await app.checkForUpdate(manual: false) }

@@ -5,7 +5,6 @@ import UniformTypeIdentifiers
 struct PayloadsView: View {
     @EnvironmentObject var app: AppModel
     @State private var editing: PayloadFile?
-    @State private var importing = false
 
     private let columns = [GridItem(.adaptive(minimum: 100), spacing: 14)]
 
@@ -26,11 +25,12 @@ struct PayloadsView: View {
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Button { Task { await app.loadPayloads() } } label: { Image(systemName: "arrow.clockwise") }
-                Button { importing = true } label: { Image(systemName: "plus") }
+                Button {
+                    FilePicker.present(multiple: true) { urls in
+                        for u in urls { app.importPayload(u); removeTemporaryCopy(u) }
+                    }
+                } label: { Image(systemName: "plus") }
             }
-        }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
-            if case .success(let urls) = r { for u in urls { app.importPayload(u) } }
         }
         .sheet(item: $editing) { f in PayloadEditor(file: f) }
     }

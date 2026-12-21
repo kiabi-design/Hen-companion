@@ -122,7 +122,6 @@ struct FilesView: View {
     @State private var renameText = ""
     @State private var newFolder = false
     @State private var folderName = ""
-    @State private var importing = false
 
     var body: some View {
         List {
@@ -172,13 +171,17 @@ struct FilesView: View {
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Button { folderName = ""; newFolder = true } label: { Image(systemName: "folder.badge.plus") }
-                Button { importing = true } label: { Image(systemName: "square.and.arrow.up") }
+                Button {
+                    FilePicker.present(multiple: true) { urls in
+                        Task {
+                            if let e = await fm.upload(urls) { app.showToast(e) }
+                            urls.forEach(removeTemporaryCopy)
+                        }
+                    }
+                } label: { Image(systemName: "square.and.arrow.up") }
             }
         }
         .task { fm.ip = app.ip; if fm.nodes.isEmpty { await fm.load() } }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { r in
-            if case .success(let urls) = r { Task { if let e = await fm.upload(urls) { app.showToast(e) } } }
-        }
         .alert("Новая папка", isPresented: $newFolder) {
             TextField("Имя", text: $folderName)
             Button("Создать") { Task { if let e = await fm.mkdir(folderName) { app.showToast(e) } } }

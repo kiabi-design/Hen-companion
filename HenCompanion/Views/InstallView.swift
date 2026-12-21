@@ -87,10 +87,13 @@ final class InstallModel: ObservableObject {
 
 struct InstallView: View {
     @EnvironmentObject var app: AppModel
+    @Environment(\.dismiss) private var dismiss
+    /// Файл, перетащенный в приложение.
+    private let initialPkg: URL?
     @StateObject private var im = InstallModel()
-    @State private var pickPkg = false
-    @State private var pickPayload = false
     @State private var payloadURL: URL?
+
+    init(initialPkg: URL? = nil) { self.initialPkg = initialPkg }
 
     var body: some View {
         ScrollView {
@@ -100,9 +103,16 @@ struct InstallView: View {
                         Text("Установить .pkg").font(.headline).foregroundColor(app.theme.text)
                         Text("Откройте на PS4 приложение Remote Package Installer (RPI): телефон раздаст файл по Wi-Fi и запустит установку. Если RPI закрыт, файл уйдёт по FTP в /data/pkg — установите его через Package Installer GoldHEN. Приложение должно оставаться на экране.")
                             .font(.footnote).foregroundColor(app.theme.muted)
-                        PrimaryButton(title: im.busy ? "Идёт передача…" : "Выбрать .pkg", icon: "doc.badge.plus") {
+                        if let pkg = initialPkg {
+                            Text(pkg.lastPathComponent).font(.subheadline.weight(.semibold)).foregroundColor(app.theme.text)
+                        }
+                        PrimaryButton(title: im.busy ? "Идёт передача…" : (initialPkg == nil ? "Выбрать .pkg" : "Установить"), icon: "doc.badge.plus") {
                             if !app.connected { app.showToast("Сначала подключитесь"); return }
-                            pickPkg = true
+                            if im.busy { return }
+                            if let pkg = initialPkg { install(pkg); return }
+                            FilePicker.present { urls in
+                                if let u = urls.first { install(u, temporary: true) }
+                            }
                         }
                         if im.busy { SecondaryButton(title: "Остановить", icon: "xmark") { im.stop() } }
                         if im.busy || !im.status.isEmpty {
@@ -118,7 +128,7 @@ struct InstallView: View {
                             .font(.footnote).foregroundColor(app.theme.muted)
                         SecondaryButton(title: "Выбрать .bin / .elf", icon: "bolt.fill") {
                             if !app.connected { app.showToast("Сначала подключитесь"); return }
-                            pickPayload = true
+                            FilePicker.present { payloadURL = $0.first }
                         }
                     }
                 }
@@ -130,14 +140,14 @@ struct InstallView: View {
         .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle("Установка")
-        .fileImporter(isPresented: $pickPkg, allowedContentTypes: [.item]) { r in
-            if case .success(let url) = r {
-                Task { await im.install(url: url, ip: app.ip, log: { app.addLog("install", $0) }) }
+        .toolbar {
+            if initialPkg != nil {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Закрыть") { dismiss() }.disabled(im.busy)
+                }
             }
         }
-        .fileImporter(isPresented: $pickPayload, allowedContentTypes: [.item]) { r in
-            if case .success(let url) = r { payloadURL = url }
-        }
+        .interactiveDismissDisabled(im.busy)
         .confirmationDialog("Отправить payload на консоль?", isPresented: Binding(get: { payloadURL != nil }, set: { if !$0 { payloadURL = nil } }), titleVisibility: .visible) {
             Button("Отправить в BinLoader", role: .destructive) {
                 if let u = payloadURL { Task { await app.sendCustomPayload(u) } }
@@ -146,6 +156,13 @@ struct InstallView: View {
             Button("Отмена", role: .cancel) { payloadURL = nil }
         } message: {
             Text(payloadURL?.lastPathComponent ?? "")
+        }
+    }
+
+    private func install(_ url: URL, temporary: Bool = false) {
+        Task {
+            await im.install(url: url, ip: app.ip, log: { app.addLog("install", $0) })
+            if temporary { removeTemporaryCopy(url) }
         }
     }
 }
