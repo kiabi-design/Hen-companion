@@ -69,21 +69,78 @@ struct ModItem: Identifiable, Hashable {
     var kind: String       // plugins | cheats | patches
     var name: String
     var path: String
-    var root: String
     var size: Int64
     var enabled: Bool
     var titleId: String
+    var scopes: [String] = []   // секции plugins.ini, где плагин включён
     var id: String { path }
+
+    var isRenamedOff: Bool { let l = path.lowercased(); return l.hasSuffix(".disabled") || l.hasSuffix(".off") }
+    /// Имя файла без .disabled/.off.
+    var fileName: String {
+        var n = name
+        for s in [".disabled", ".off"] where n.lowercased().hasSuffix(s) { n = String(n.dropLast(s.count)) }
+        return n
+    }
+    var baseName: String { (fileName as NSString).deletingPathExtension }
+    var format: String { (fileName as NSString).pathExtension.lowercased() }
+    /// Версия игры из имени чита: CUSA00000_01.09.json
+    var cheatVersion: String {
+        let parts = baseName.split(separator: "_")
+        return parts.count > 1 ? String(parts[1]) : ""
+    }
 }
 
-struct ModGroup: Identifiable {
-    var key: String
-    var kind: String
-    var name: String
-    var subtitle: String
-    var items: [ModItem]
-    var id: String { key }
-    var allEnabled: Bool { items.allSatisfy { $0.enabled } }
+/// Разбор и правка plugins.ini — именно по нему GoldHEN загружает плагины.
+enum PluginsIni {
+    static let mark = ";hc-off "
+
+    private static func matches(_ line: String, _ file: String) -> Bool {
+        let path = line.split(separator: ";", omittingEmptySubsequences: false).first ?? ""
+        let last = path.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: "/").last ?? ""
+        return last.lowercased() == file.lowercased()
+    }
+
+    /// Секции, в которых плагин включён.
+    static func scopes(_ text: String, file: String) -> [String] {
+        var section = "default"
+        var out: [String] = []
+        for raw in text.components(separatedBy: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            if line.hasPrefix("["), let end = line.firstIndex(of: "]") {
+                section = String(line[line.index(after: line.startIndex)..<end])
+            } else if !line.hasPrefix(";") && !line.hasPrefix("#") && matches(line, file) && !out.contains(section) {
+                out.append(section)
+            }
+        }
+        return out
+    }
+
+    static func set(_ text: String, file: String, path: String, enabled: Bool) -> String {
+        var lines = text.components(separatedBy: "\n")
+        let eol = text.contains("\r\n") ? "\r" : ""
+        for i in lines.indices {
+            let line = lines[i]
+            if enabled {
+                if line.hasPrefix(mark) && matches(String(line.dropFirst(mark.count)), file) {
+                    lines[i] = String(line.dropFirst(mark.count))
+                }
+            } else {
+                let t = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !t.hasPrefix(";") && !t.hasPrefix("#") && matches(t, file) { lines[i] = mark + line }
+            }
+        }
+        if enabled && scopes(lines.joined(separator: "\n"), file: file).isEmpty {
+            let header = lines.firstIndex { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "[default]" }
+            if let h = header {
+                lines.insert(path + eol, at: h + 1)
+            } else {
+                if lines.last == "" { lines.removeLast() }
+                lines += ["[default]" + eol, path + eol, ""]
+            }
+        }
+        return lines.joined(separator: "\n")
+    }
 }
 
 struct PayloadFile: Identifiable, Hashable {

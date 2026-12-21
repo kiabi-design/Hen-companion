@@ -619,62 +619,103 @@ enum ConsoleService {
 
     // MARK: Моды / плагины / читы
 
-    private static func scanModDir(_ ftp: FtpClient, kind: String, root: String, dir: String, depth: Int,
-                                   out: inout [ModItem]) {
-        if depth > 4 || out.count > 2000 { return }
+    private static let iniPath = "/data/GoldHEN/plugins.ini"
+
+    private static func scanModDir(_ ftp: FtpClient, kind: String, dir: String, depth: Int, out: inout [ModItem]) {
+        if depth > 4 || out.count > 3000 { return }
         guard let entries = try? ftp.listEntries(dir) else { return }
-        let known = ["prx", "json", "shn", "xml", "txt", "ini", "cfg", "disabled", "off", "elf", "bin"]
         for e in entries {
             let path = dir + "/" + e.name
             if e.directory {
-                scanModDir(ftp, kind: kind, root: root, dir: path, depth: depth + 1, out: &out)
+                // settings — служебные файлы патчей, не моды.
+                if e.name.lowercased() != "settings" {
+                    scanModDir(ftp, kind: kind, dir: path, depth: depth + 1, out: &out)
+                }
                 continue
             }
-            let lower = e.name.lowercased()
-            let ext = (lower as NSString).pathExtension
-            if !known.contains(ext) { continue }
-            var tid = ""
-            if let m = path.regexMatch("[A-Z]{4}[0-9]{5}") { tid = m[0] }
-            out.append(ModItem(kind: kind, name: e.name, path: path, root: root, size: e.size,
-                               enabled: !(lower.hasSuffix(".disabled") || lower.hasSuffix(".off")), titleId: tid))
+            var item = ModItem(kind: kind, name: e.name, path: path, size: e.size, enabled: true, titleId: "")
+            item.enabled = !item.isRenamedOff
+            if let m = e.name.uppercased().regexMatch("[A-Z]{4}[0-9]{5}") { item.titleId = m[0] }
+            switch kind {
+            case "plugins": if item.format != "prx" { continue }
+            case "cheats": if !["json", "shn", "mc4"].contains(item.format) || item.titleId.isEmpty { continue }
+            default: if !["json", "xml"].contains(item.format) { continue }
+            }
+            out.append(item)
         }
+    }
+
+    /// nil — файла нет. Ошибка чтения не выдаётся за пустой файл, чтобы не затереть настройки.
+    private static func readPluginsIni(_ ftp: FtpClient) throws -> String? {
+        guard let entry = try ftp.listEntries("/data/GoldHEN").first(where: { $0.name == "plugins.ini" }) else { return nil }
+        let data = try ftp.download(iniPath, maxBytes: 1024 * 1024)
+        guard data.count == Int(entry.size), let text = String(data: data, encoding: .utf8) else {
+            throw NetError("Не удалось прочитать plugins.ini целиком")
+        }
+        return text
     }
 
     static func scanMods(ip: String) throws -> [ModItem] {
         let ftp = FtpClient(host: ip)
         try ftp.connect()
         defer { ftp.close() }
+        let ini = try readPluginsIni(ftp) ?? ""
         let roots: [(String, String)] = [
-            ("plugins", "/data/GoldHEN/plugins"), ("plugins", "/data/GoldHEN/plugin"),
-            ("cheats", "/data/GoldHEN/cheats"), ("cheats", "/data/GoldHEN/cheat"),
-            ("patches", "/data/GoldHEN/patches"), ("patches", "/data/GoldHEN/patch"),
-            ("patches", "/data/GoldHEN/mods")
+            ("plugins", "/data/GoldHEN/plugins"),
+            ("cheats", "/data/GoldHEN/cheats"),
+            ("patches", "/data/GoldHEN/patches"), ("patches", "/data/GoldHEN/mods")
         ]
         var items: [ModItem] = []
         for r in roots {
-            scanModDir(ftp, kind: r.0, root: r.1, dir: r.1, depth: 0, out: &items)
+            scanModDir(ftp, kind: r.0, dir: r.1, depth: 0, out: &items)
+        }
+        for i in items.indices where items[i].kind == "plugins" {
+            items[i].scopes = PluginsIni.scopes(ini, file: items[i].fileName)
+            items[i].enabled = !items[i].isRenamedOff && !items[i].scopes.isEmpty
         }
         return items
     }
 
-    /// Включает/выключает мод переименованием в .disabled. Возвращает новый путь.
-    static func setModEnabled(ip: String, item: ModItem, enabled: Bool) throws -> String {
+    /// Плагины переключаются в plugins.ini (с копией .bak), остальное — переименованием в .disabled.
+    static func setModEnabled(ip: String, item: ModItem, enabled: Bool) throws {
         let ftp = FtpClient(host: ip)
         try ftp.connect()
         defer { ftp.close() }
         var newPath = item.path
-        if enabled {
-            for suffix in [".disabled", ".off"] where item.path.lowercased().hasSuffix(suffix) {
-                newPath = String(item.path.dropLast(suffix.count))
-                break
-            }
-        } else {
+        if enabled && item.isRenamedOff {
+            newPath = (item.path as NSString).deletingLastPathComponent + "/" + item.fileName
+        } else if !enabled && item.kind != "plugins" && !item.isRenamedOff {
             newPath = item.path + ".disabled"
         }
-        if newPath == item.path { return newPath }
-        let code = try ftp.rename(from: item.path, to: newPath)
-        if code >= 400 { throw NetError("Консоль отклонила переименование (код \(code))") }
-        return newPath
+        if newPath != item.path {
+            let code = try ftp.rename(from: item.path, to: newPath)
+            if code >= 400 { throw NetError("Консоль отклонила переименование (код \(code))") }
+        }
+        guard item.kind == "plugins" else { return }
+        let old = try readPluginsIni(ftp)
+        let text = PluginsIni.set(old ?? "", file: item.fileName, path: newPath, enabled: enabled)
+        if text == (old ?? "") { return }
+        if let o = old { try ftp.upload(remotePath: iniPath + ".bak", data: Data(o.utf8)) }
+        try ftp.upload(remotePath: iniPath, data: Data(text.utf8))
+    }
+
+    /// Названия читов внутри файла. nil — формат зашифрован (mc4) или не разобран.
+    static func cheatNames(ip: String, item: ModItem) throws -> [String]? {
+        if item.format == "mc4" { return nil }
+        let ftp = FtpClient(host: ip)
+        try ftp.connect()
+        defer { ftp.close() }
+        let data = try ftp.download(item.path, maxBytes: 2 * 1024 * 1024)
+        if item.format == "json" {
+            guard let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let mods = j["mods"] as? [[String: Any]] else { return nil }
+            return mods.compactMap { $0["name"] as? String }
+        }
+        let utf16 = data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF])
+        guard let text = String(data: data, encoding: utf16 ? .utf16 : .utf8) ?? String(data: data, encoding: .isoLatin1),
+              let re = try? NSRegularExpression(pattern: "<Cheat\\s[^>]*?Text=\"([^\"]*)\"") else { return nil }
+        let ns = text as NSString
+        return re.matches(in: text, range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range(at: 1)) }
     }
 
     // MARK: Резервные копии сохранений

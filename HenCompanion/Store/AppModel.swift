@@ -76,6 +76,7 @@ final class AppModel: ObservableObject {
     @Published var mods: [ModItem] = []
     @Published var modsLoading = false
     @Published var modsStatus = ""
+    @Published var modsBusy = false
 
     @Published var log: [LogEntry] = []
     @Published var sessions: [PlaySession] = []
@@ -642,7 +643,7 @@ final class AppModel: ObservableObject {
         modsStatus = "Читаю моды…"
         do {
             mods = try await runBlocking { try ConsoleService.scanMods(ip: target) }
-            modsStatus = mods.isEmpty ? "Модов, плагинов и читов не найдено" : ""
+            modsStatus = ""
             addLog("mods", "найдено файлов: \(mods.count)")
         } catch {
             modsStatus = "Ошибка: \(shortError(error))"
@@ -650,52 +651,19 @@ final class AppModel: ObservableObject {
         modsLoading = false
     }
 
-    var modGroups: [ModGroup] {
-        var order: [String] = []
-        var map: [String: ModGroup] = [:]
-        for item in mods {
-            let relative = item.path.hasPrefix(item.root + "/") ? String(item.path.dropFirst(item.root.count + 1)) : item.name
-            var key: String, name: String, subtitle: String
-            if item.kind != "plugins" && !item.titleId.isEmpty {
-                key = "\(item.kind):title:\(item.titleId)"
-                let g = gameName(item.titleId)
-                name = g
-                subtitle = item.titleId
-            } else if let slash = relative.firstIndex(of: "/") {
-                let first = String(relative[relative.startIndex..<slash])
-                key = "\(item.kind):dir:\(item.root)/\(first)"
-                name = first
-                subtitle = "\(item.root)/\(first)"
-            } else {
-                key = "\(item.kind):file:\(item.path)"
-                name = item.name
-                subtitle = item.path
-            }
-            if var grp = map[key] {
-                grp.items.append(item)
-                map[key] = grp
-            } else {
-                map[key] = ModGroup(key: key, kind: item.kind, name: name, subtitle: subtitle, items: [item])
-                order.append(key)
-            }
-        }
-        return order.compactMap { map[$0] }
-    }
-
-    func setMods(_ group: ModGroup, enabled: Bool) async {
+    func setMod(_ item: ModItem, enabled: Bool) async {
         let target = ip
-        var failed = 0
-        for item in group.items where item.enabled != enabled {
-            do {
-                let np = try await runBlocking { try ConsoleService.setModEnabled(ip: target, item: item, enabled: enabled) }
-                addLog("mods", "\(enabled ? "включён" : "выключен"): \(item.path) → \(np)")
-            } catch {
-                failed += 1
-                addLog("mods", "ошибка \(item.path): \(shortError(error))")
-            }
+        guard !modsBusy, !target.isEmpty else { return }
+        modsBusy = true
+        defer { modsBusy = false }
+        do {
+            try await runBlocking { try ConsoleService.setModEnabled(ip: target, item: item, enabled: enabled) }
+            addLog("mods", "\(enabled ? "включён" : "выключен"): \(item.path)")
+        } catch {
+            addLog("mods", "ошибка \(item.path): \(shortError(error))")
+            showToast("Ошибка: \(shortError(error))")
         }
         await loadMods()
-        if failed > 0 { showToast("Не удалось изменить файлов: \(failed)") }
     }
 
     // MARK: Тест скорости
