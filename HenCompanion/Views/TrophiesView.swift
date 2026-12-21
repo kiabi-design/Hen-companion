@@ -7,7 +7,7 @@ struct TrophiesView: View {
     private var sets: [TrophyData.TrophySet] {
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         if q.isEmpty { return app.trophies.sets }
-        return app.trophies.sets.filter { $0.name.lowercased().contains(q) || $0.titleId.lowercased().contains(q) }
+        return app.trophies.sets.filter { $0.name.lowercased().contains(q) || $0.name.lowercased().contains(q) || $0.titleId.lowercased().contains(q) }
     }
 
     var body: some View {

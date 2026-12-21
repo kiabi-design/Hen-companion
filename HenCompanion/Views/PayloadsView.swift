@@ -89,7 +89,7 @@ struct PayloadEditor: View {
         NavigationStack {
             Form {
                 Section(L("Название", "Name")) {
-                    TextField(file.name, text: $name)
+                    TextField(AppModel.payloadTitle(file.name), text: $name)
                 }
                 Section(L("Иконка", "Icon")) {
                     HStack {

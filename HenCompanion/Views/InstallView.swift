@@ -237,7 +237,7 @@ struct InstallView: View {
             }
             Button(L("Отмена", "Cancel"), role: .cancel) { payloadURL = nil }
         } message: {
-            Text(payloadURL?.lastPathComponent ?? "")
+            Text(payloadURL.map { AppModel.payloadTitle($0.lastPathComponent) } ?? "")
         }
     }
 
