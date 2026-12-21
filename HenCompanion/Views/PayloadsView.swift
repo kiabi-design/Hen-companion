@@ -11,38 +11,14 @@ struct PayloadsView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 12) {
-                Text("Нажмите на payload — он сразу отправится в BinLoader PS4 (порт 9090, при отказе 9021). Удерживайте палец, чтобы изменить имя и иконку.")
-                    .font(.caption).foregroundColor(app.theme.muted)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                SectionTitle("На PS4")
-                if app.payloadsLoading { ProgressView() }
-                if app.remotePayloads.isEmpty && !app.payloadsLoading {
-                    Text(app.connected
-                         ? "Файлы .bin/.elf не найдены в /data/GoldHEN/payloads, /data/payloads и /data/etaHEN/payloads."
-                         : "Подключитесь к PS4, чтобы увидеть payload'ы на консоли.")
-                        .font(.footnote).foregroundColor(app.theme.muted)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                LazyVGrid(columns: columns, spacing: 16) {
-                    ForEach(app.remotePayloads) { tile($0) }
-                }
-
-                SectionTitle("На телефоне")
-                if app.localPayloads.isEmpty {
-                    Text("Нажмите «+», чтобы добавить .bin/.elf. Файлы хранятся в приложении и доступны без PS4.")
-                        .font(.footnote).foregroundColor(app.theme.muted)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                LazyVGrid(columns: columns, spacing: 16) {
-                    ForEach(app.localPayloads) { tile($0) }
-                }
+            LazyVGrid(columns: columns, spacing: 16) {
+                ForEach(app.remotePayloads + app.localPayloads) { tile($0) }
             }
             .padding()
         }
         .background(app.theme.bg.ignoresSafeArea())
-        .navigationTitle("Payload'ы")
+        .navigationTitle("")
+        .navigationBarTitleDisplayMode(.inline)
         .refreshable { await app.loadPayloads() }
         .task { await app.loadPayloads() }
         .toolbar {
