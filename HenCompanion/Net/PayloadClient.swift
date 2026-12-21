@@ -104,9 +104,9 @@ enum PayloadClient {
     }
 
     /// Отправка нашего payload в BinLoader. Пустые данные не отправляются никогда.
-    static func sendToBinLoader(ip: String, payload: Data) throws {
+    static func sendToBinLoader(ip: String, payload: Data, port: Int = 9090) throws {
         if payload.isEmpty { throw NetError("Payload пуст") }
-        let sock = try TCPSocket(host: ip, port: binloaderPort, connectTimeout: 4, readTimeout: 10)
+        let sock = try TCPSocket(host: ip, port: port, connectTimeout: 4, readTimeout: 10)
         defer { sock.close() }
         try sock.writeAll(payload)
         sock.shutdownWrite()
