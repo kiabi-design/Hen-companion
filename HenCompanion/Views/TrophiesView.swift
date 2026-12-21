@@ -18,6 +18,11 @@ struct TrophiesView: View {
                     Text(app.trophyStatus).font(.subheadline).foregroundColor(app.theme.muted)
                 }
                 if app.trophies.schemaRecognized {
+                    if let t = app.trophiesUpdated {
+                        Text((app.connected ? "Обновлено: " : "Офлайн · сохранено: ") + TrophiesView.stamp(t))
+                            .font(.caption).foregroundColor(app.theme.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     summary
                     recent
                     SectionTitle("Игры (\(sets.count))")
@@ -38,6 +43,12 @@ struct TrophiesView: View {
         .searchable(text: $search, prompt: "Игра")
         .refreshable { await app.loadTrophies() }
         .task { if app.trophies.sets.isEmpty && app.connected { await app.loadTrophies() } }
+    }
+
+    static func stamp(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "dd.MM.yyyy HH:mm"
+        return f.string(from: d)
     }
 
     private func gradeColor(_ g: Int) -> Color {
