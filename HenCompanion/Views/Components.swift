@@ -188,3 +188,31 @@ struct NotConnectedView: View {
         .frame(maxWidth: .infinity)
     }
 }
+
+/// Сообщение о новой версии. Своё окно, чтобы не конфликтовать с другими alert.
+struct UpdateOverlay: View {
+    @EnvironmentObject var app: AppModel
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        if let update = app.availableUpdate {
+            ZStack {
+                Color.black.opacity(0.6).ignoresSafeArea()
+                Card {
+                    VStack(spacing: 12) {
+                        Text("Доступно обновление").font(.headline).foregroundColor(app.theme.text)
+                        Text("Вышла версия \(update.version). У вас \(AppUpdate.currentVersion).")
+                            .font(.subheadline).foregroundColor(app.theme.muted).multilineTextAlignment(.center)
+                        PrimaryButton(title: "Скачать", icon: "arrow.down.circle.fill") {
+                            openURL(update.page)
+                            app.availableUpdate = nil
+                        }
+                        SecondaryButton(title: "Обновить позже") { app.availableUpdate = nil }
+                    }
+                }
+                .frame(maxWidth: 340)
+                .padding(24)
+            }
+        }
+    }
+}

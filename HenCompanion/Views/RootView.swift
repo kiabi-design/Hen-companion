@@ -32,7 +32,9 @@ struct RootView: View {
         .background(app.theme.bg.ignoresSafeArea())
         .tint(app.theme.accent)
         .preferredColorScheme(.dark)
+        .overlay(UpdateOverlay())
         .overlay(ToastOverlay())
+        .task { await app.checkForUpdate(manual: false) }
         .task {
             if !app.ip.isEmpty && !app.connected { await app.connect() }
         }

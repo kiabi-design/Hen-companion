@@ -8,7 +8,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.18.0"
+    MARKETING_VERSION: "2.0"
+    HC_REPOSITORY: ""
     CURRENT_PROJECT_VERSION: "30"
     CODE_SIGNING_ALLOWED: "NO"
     CODE_SIGNING_REQUIRED: "NO"
@@ -37,6 +38,9 @@ targets:
       path: HenCompanion/Info.plist
       properties:
         CFBundleDisplayName: HEN Companion
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        HCRepository: "$(HC_REPOSITORY)"
         CFBundleDevelopmentRegion: ru
         CFBundleLocalizations: [ru]
         UILaunchScreen: {}

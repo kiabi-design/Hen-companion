@@ -74,8 +74,14 @@ struct SettingsView: View {
                 Button("Очистить кэш (обложки, миниатюры, базы)") { app.clearCaches() }
                 Button("Обновить библиотеку полностью") { Task { await app.loadLibrary(force: true) } }
             }
+            Section("Обновления") {
+                KeyValueRow(key: "Установлена версия", value: AppUpdate.currentVersion)
+                Button(app.checkingUpdate ? "Проверяю…" : "Проверить обновления") {
+                    Task { await app.checkForUpdate(manual: true) }
+                }
+                .disabled(app.checkingUpdate)
+            }
             Section("О приложении") {
-                KeyValueRow(key: "Версия", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
                 Text("Порт HEN Companion на iOS (SwiftUI). Лицензия MIT. Приложение управляет только вашей собственной консолью в домашней сети, не распространяет игры и не содержит сторонних бинарников.")
                     .font(.footnote).foregroundColor(app.theme.muted)
             }
