@@ -38,7 +38,7 @@ struct CapturesView: View {
         .navigationTitle("Захваты")
         .refreshable { await app.scanCaptures() }
         .task { if app.captures.isEmpty && app.connected { await app.scanCaptures() } }
-        .fullScreenCover(item: $selected) { c in CaptureViewer(capture: c) }
+        .fullScreenCover(item: $selected) { c in CaptureViewer(captures: list, start: c) }
     }
 }
 
@@ -74,6 +74,8 @@ final class VideoStreamModel: ObservableObject {
     private var proxy: VideoProxy?
 
     func start(ip: String, capture: Capture) async {
+        guard url == nil else { return }
+        error = ""
         var size = capture.size
         if size <= 0 {
             size = (try? await runBlocking {
@@ -83,6 +85,7 @@ final class VideoStreamModel: ObservableObject {
                 return f.size(capture.remotePath)
             }) ?? -1
         }
+        if Task.isCancelled { return } // уже перелистнули дальше
         if size <= 0 { error = "Не удалось узнать размер видео"; return }
         let p = VideoProxy(ip: ip, remotePath: capture.remotePath, size: size)
         do {
@@ -92,7 +95,7 @@ final class VideoStreamModel: ObservableObject {
         } catch { self.error = shortError(error) }
     }
 
-    func stop() { proxy?.stop(); proxy = nil }
+    func stop() { proxy?.stop(); proxy = nil; url = nil }
 }
 
 @MainActor
@@ -100,29 +103,91 @@ final class CaptureLoader: ObservableObject {
     @Published var progress = 0.0
     @Published var url: URL?
     @Published var error = ""
-    private let cancel = Box<Bool>(false)
+    private var cancel = Box<Bool>(false)
+    private var loading = false
 
     func load(ip: String, capture: Capture) async {
-        let flag = cancel
+        guard url == nil, !loading else { return }
+        let flag = Box<Bool>(false) // новый флаг на каждую попытку
+        cancel = flag
+        loading = true
+        error = ""
+        progress = 0
         do {
             let u = try await runBlocking {
                 try ConsoleService.downloadCapture(ip: ip, capture: capture, progress: { [weak self] r, t in
                     if t > 0 { Task { @MainActor in self?.progress = Double(r) / Double(t) } }
                 }, isCancelled: { flag.withLock { $0 } })
             }
-            url = u
+            if flag === cancel { url = u }
         } catch {
-            self.error = shortError(error)
+            if flag === cancel { self.error = shortError(error) }
         }
+        if flag === cancel { loading = false }
     }
 
-    func stop() { cancel.withLock { $0 = true } }
+    func stop() {
+        cancel.withLock { $0 = true }
+        cancel = Box<Bool>(false)
+        loading = false
+    }
 }
 
+/// Полноэкранный просмотр: свайп влево/вправо листает фото и видео.
 struct CaptureViewer: View {
-    @EnvironmentObject var app: AppModel
     @Environment(\.dismiss) private var dismiss
+    let captures: [Capture]
+    @State private var current: String
+
+    init(captures: [Capture], start: Capture) {
+        self.captures = captures
+        _current = State(initialValue: start.id)
+    }
+
+    private var position: Int { (captures.firstIndex { $0.id == current } ?? 0) + 1 }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Верхняя строка стоит над плеером и не перекрывает его кнопки.
+            ZStack {
+                Text("\(position) из \(captures.count)")
+                    .font(.subheadline.weight(.semibold)).foregroundColor(.white.opacity(0.8))
+                HStack {
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark.circle.fill").font(.title).foregroundColor(.white)
+                    }
+                    .accessibilityLabel("Закрыть")
+                    Spacer()
+                }
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+
+            TabView(selection: $current) {
+                ForEach(captures) { c in
+                    CapturePage(capture: c, active: c.id == current).tag(c.id)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+        }
+        .background(Color.black.ignoresSafeArea())
+        .overlay(ToastOverlay())
+        .onAppear {
+            // Звук играет даже при включённом беззвучном режиме iPhone.
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            try? AVAudioSession.sharedInstance().setActive(true)
+        }
+        .onDisappear {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+}
+
+/// Одна страница: медиа сверху, название и кнопки под ним.
+private struct CapturePage: View {
+    @EnvironmentObject var app: AppModel
     let capture: Capture
+    let active: Bool
     @StateObject private var loader = CaptureLoader()
     @StateObject private var stream = VideoStreamModel()
     @State private var downloading = false
@@ -130,64 +195,80 @@ struct CaptureViewer: View {
     @State private var image: UIImage?
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            if capture.video {
-                if let su = stream.url {
-                    VideoPlayer(player: player)
-                        .onAppear { player = AVPlayer(url: su); player?.play() }
-                        .onDisappear { player?.pause() }
-                } else if !stream.error.isEmpty {
-                    Text(stream.error).foregroundColor(.red).padding()
-                } else {
-                    ProgressView().tint(.white)
-                }
-            } else if let u = loader.url {
-                if let img = image {
-                    ZoomableImage(image: img)
-                } else {
-                    ProgressView().onAppear { image = UIImage(contentsOfFile: u.path) }
-                }
-            } else if !loader.error.isEmpty {
-                Text(loader.error).foregroundColor(.red).padding()
-            } else {
-                VStack(spacing: 10) {
-                    ProgressView(value: loader.progress).frame(width: 200)
-                    Text("Загружаю с PS4… \(Int(loader.progress * 100))%").foregroundColor(.white)
-                }
-            }
-            VStack {
-                HStack {
-                    Button { loader.stop(); stream.stop(); player?.pause(); dismiss() } label: {
-                        Image(systemName: "xmark.circle.fill").font(.title).foregroundColor(.white)
-                    }
-                    Spacer()
-                    if capture.video && loader.url == nil {
-                        Button {
-                            downloading = true
-                            Task { await loader.load(ip: app.ip, capture: capture) }
-                        } label: {
-                            if downloading { ProgressView(value: loader.progress).tint(.white).frame(width: 40) }
-                            else { Image(systemName: "arrow.down.circle").font(.title2).foregroundColor(.white) }
-                        }
-                    }
-                    if let u = loader.url {
-                        Button { saveToPhotos(u) } label: {
-                            Image(systemName: "square.and.arrow.down").font(.title2).foregroundColor(.white)
-                        }
-                        ShareLink(item: u) { Image(systemName: "square.and.arrow.up").font(.title2).foregroundColor(.white) }
-                    }
-                }
-                .padding()
-                Spacer()
-                Text(app.captureTitle(capture)).foregroundColor(.white.opacity(0.8)).font(.footnote).padding()
-            }
+        VStack(spacing: 12) {
+            media.frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Text(app.captureTitle(capture))
+                .font(.footnote).foregroundColor(.white.opacity(0.8))
+                .multilineTextAlignment(.center).lineLimit(2)
+                .padding(.horizontal)
+
+            actions.frame(height: 34).padding(.bottom, 8)
         }
-        .task {
+        // Грузим и играем только открытую страницу.
+        .task(id: active) {
+            guard active else { stop(); return }
             if capture.video { await stream.start(ip: app.ip, capture: capture) }
             else { await loader.load(ip: app.ip, capture: capture) }
         }
-        .onDisappear { stream.stop(); player?.pause() }
+        .onDisappear { stop(); image = nil }
+    }
+
+    @ViewBuilder private var media: some View {
+        if capture.video {
+            if let su = stream.url {
+                VideoPlayer(player: player)
+                    .onAppear {
+                        guard active else { return }
+                        player = AVPlayer(url: su)
+                        player?.play()
+                    }
+            } else if !stream.error.isEmpty {
+                Text(stream.error).foregroundColor(.red).padding()
+            } else {
+                ProgressView().tint(.white)
+            }
+        } else if let u = loader.url {
+            if let img = image {
+                ZoomableImage(image: img)
+            } else {
+                ProgressView().tint(.white).onAppear { image = UIImage(contentsOfFile: u.path) }
+            }
+        } else if !loader.error.isEmpty {
+            Text(loader.error).foregroundColor(.red).padding()
+        } else {
+            VStack(spacing: 10) {
+                ProgressView(value: loader.progress).frame(width: 200)
+                Text("Загружаю с PS4… \(Int(loader.progress * 100))%").foregroundColor(.white)
+            }
+        }
+    }
+
+    @ViewBuilder private var actions: some View {
+        HStack(spacing: 32) {
+            if let u = loader.url {
+                Button { saveToPhotos(u) } label: { Label("В Фото", systemImage: "square.and.arrow.down") }
+                ShareLink(item: u) { Label("Поделиться", systemImage: "square.and.arrow.up") }
+            } else if capture.video {
+                if downloading && loader.error.isEmpty {
+                    ProgressView(value: loader.progress).tint(.white).frame(width: 160)
+                } else {
+                    Button {
+                        downloading = true
+                        Task { await loader.load(ip: app.ip, capture: capture) }
+                    } label: { Label("Скачать", systemImage: "arrow.down.circle") }
+                }
+            }
+        }
+        .foregroundColor(.white)
+    }
+
+    private func stop() {
+        player?.pause()
+        player = nil
+        stream.stop()
+        loader.stop()
+        downloading = false
     }
 
     private func saveToPhotos(_ url: URL) {
