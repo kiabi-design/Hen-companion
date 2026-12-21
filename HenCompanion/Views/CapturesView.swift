@@ -14,15 +14,15 @@ struct CapturesView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                Picker("Тип", selection: $filter) {
-                    Text("Все").tag(0); Text("Фото").tag(1); Text("Видео").tag(2)
+                Picker(L("Тип", "Type"), selection: $filter) {
+                    Text(L("Все", "All")).tag(0); Text(L("Фото", "Photos")).tag(1); Text(L("Видео", "Videos")).tag(2)
                 }.pickerStyle(.segmented)
                 if app.capturesLoading { ProgressView(app.captureStatus) }
                 else if !app.captureStatus.isEmpty {
                     Text(app.captureStatus).font(.caption).foregroundColor(app.theme.muted)
                 }
                 if list.isEmpty && !app.capturesLoading {
-                    NotConnectedView(text: app.connected ? "Потяните вниз, чтобы найти захваты." : "Подключитесь к PS4, чтобы увидеть захваты.")
+                    NotConnectedView(text: app.connected ? L("Потяните вниз, чтобы найти захваты.", "Pull down to find captures.") : L("Подключитесь к PS4, чтобы увидеть захваты.", "Connect to your PS4 to see captures."))
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 8)], spacing: 8) {
                     ForEach(list) { c in
@@ -35,7 +35,7 @@ struct CapturesView: View {
         }
         .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
-        .navigationTitle("Захваты")
+        .navigationTitle(L("Захваты", "Captures"))
         .refreshable { await app.scanCaptures() }
         .task { if app.captures.isEmpty && app.connected { await app.scanCaptures() } }
         .fullScreenCover(item: $selected) { c in CaptureViewer(captures: list, start: c) }
@@ -86,7 +86,7 @@ final class VideoStreamModel: ObservableObject {
             }) ?? -1
         }
         if Task.isCancelled { return } // уже перелистнули дальше
-        if size <= 0 { error = "Не удалось узнать размер видео"; return }
+        if size <= 0 { error = L("Не удалось узнать размер видео", "Could not get the video size"); return }
         let p = VideoProxy(ip: ip, remotePath: capture.remotePath, size: size)
         do {
             try p.start()
@@ -150,13 +150,13 @@ struct CaptureViewer: View {
         VStack(spacing: 0) {
             // Верхняя строка стоит над плеером и не перекрывает его кнопки.
             ZStack {
-                Text("\(position) из \(captures.count)")
+                Text(L("\(position) из \(captures.count)", "\(position) of \(captures.count)"))
                     .font(.subheadline.weight(.semibold)).foregroundColor(.white.opacity(0.8))
                 HStack {
                     Button { dismiss() } label: {
                         Image(systemName: "xmark.circle.fill").font(.title).foregroundColor(.white)
                     }
-                    .accessibilityLabel("Закрыть")
+                    .accessibilityLabel(L("Закрыть", "Close"))
                     Spacer()
                 }
             }
@@ -239,7 +239,7 @@ private struct CapturePage: View {
         } else {
             VStack(spacing: 10) {
                 ProgressView(value: loader.progress).frame(width: 200)
-                Text("Загружаю с PS4… \(Int(loader.progress * 100))%").foregroundColor(.white)
+                Text(L("Загружаю с PS4… \(Int(loader.progress * 100))%", "Loading from PS4… \(Int(loader.progress * 100))%")).foregroundColor(.white)
             }
         }
     }
@@ -247,8 +247,8 @@ private struct CapturePage: View {
     @ViewBuilder private var actions: some View {
         HStack(spacing: 32) {
             if let u = loader.url {
-                Button { saveToPhotos(u) } label: { Label("В Фото", systemImage: "square.and.arrow.down") }
-                ShareLink(item: u) { Label("Поделиться", systemImage: "square.and.arrow.up") }
+                Button { saveToPhotos(u) } label: { Label(L("В Фото", "To Photos"), systemImage: "square.and.arrow.down") }
+                ShareLink(item: u) { Label(L("Поделиться", "Share"), systemImage: "square.and.arrow.up") }
             } else if capture.video {
                 if downloading && loader.error.isEmpty {
                     ProgressView(value: loader.progress).tint(.white).frame(width: 160)
@@ -256,7 +256,7 @@ private struct CapturePage: View {
                     Button {
                         downloading = true
                         Task { await loader.load(ip: app.ip, capture: capture) }
-                    } label: { Label("Скачать", systemImage: "arrow.down.circle") }
+                    } label: { Label(L("Скачать", "Download"), systemImage: "arrow.down.circle") }
                 }
             }
         }
@@ -274,14 +274,14 @@ private struct CapturePage: View {
     private func saveToPhotos(_ url: URL) {
         PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
             guard status == .authorized || status == .limited else {
-                Task { @MainActor in app.showToast("Нет доступа к Фото") }
+                Task { @MainActor in app.showToast(L("Нет доступа к Фото", "No access to Photos")) }
                 return
             }
             PHPhotoLibrary.shared().performChanges({
                 if capture.video { PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url) }
                 else { PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url) }
             }, completionHandler: { ok, _ in
-                Task { @MainActor in app.showToast(ok ? "Сохранено в Фото" : "Не удалось сохранить") }
+                Task { @MainActor in app.showToast(ok ? L("Сохранено в Фото", "Saved to Photos") : L("Не удалось сохранить", "Could not save")) }
             })
         }
     }

@@ -7,14 +7,16 @@ struct RootView: View {
     @State private var visited: Set<Int> = [0]
     @StateObject private var bar = TabBarState()
 
-    private let items: [(String, String)] = [
-        ("Главная", "house"),
-        ("Библиотека", "square.grid.2x2"),
-        ("Трофеи", "trophy"),
-        ("Захваты", "photo.on.rectangle"),
-        ("Payload'ы", "bolt"),
-        ("Ещё", "ellipsis.circle")
-    ]
+    private var items: [(String, String)] {
+        [
+        (L("Главная", "Home"), "house"),
+        (L("Библиотека", "Library"), "square.grid.2x2"),
+        (L("Трофеи", "Trophies"), "trophy"),
+        (L("Захваты", "Captures"), "photo.on.rectangle"),
+        (L("Payload'ы", "Payloads"), "bolt"),
+        (L("Ещё", "More"), "ellipsis.circle")
+        ]
+    }
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -216,20 +218,20 @@ struct MoreView: View {
     var body: some View {
         List {
             Section {
-                NavigationLink { FilesView() } label: { Label("Файлы PS4 (FTP)", systemImage: "folder.fill") }
-                NavigationLink { ModsView() } label: { Label("Моды, плагины и читы", systemImage: "puzzlepiece.extension.fill") }
-                NavigationLink { InstallView() } label: { Label("Установка .pkg", systemImage: "square.and.arrow.down.fill") }
-                NavigationLink { SystemView() } label: { Label("Система и температура", systemImage: "thermometer.medium") }
+                NavigationLink { FilesView() } label: { Label(L("Файлы PS4 (FTP)", "PS4 Files (FTP)"), systemImage: "folder.fill") }
+                NavigationLink { ModsView() } label: { Label(L("Моды, плагины и читы", "Mods, plugins and cheats"), systemImage: "puzzlepiece.extension.fill") }
+                NavigationLink { InstallView() } label: { Label(L("Установка .pkg", "Install .pkg"), systemImage: "square.and.arrow.down.fill") }
+                NavigationLink { SystemView() } label: { Label(L("Система и температура", "System and temperature"), systemImage: "thermometer.medium") }
             }
             Section {
-                NavigationLink { LogView() } label: { Label("Журнал и технический отчёт", systemImage: "doc.text.fill") }
-                NavigationLink { SettingsView() } label: { Label("Настройки", systemImage: "gearshape.fill") }
+                NavigationLink { LogView() } label: { Label(L("Журнал и технический отчёт", "Log and technical report"), systemImage: "doc.text.fill") }
+                NavigationLink { SettingsView() } label: { Label(L("Настройки", "Settings"), systemImage: "gearshape.fill") }
             }
         }
         .listRowBackground(app.theme.card)
         .scrollContentBackground(.hidden)
         .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
-        .navigationTitle("Ещё")
+        .navigationTitle(L("Ещё", "More"))
     }
 }

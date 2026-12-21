@@ -39,12 +39,12 @@ final class TCPSocket {
         var res: UnsafeMutablePointer<addrinfo>? = nil
         let rc = getaddrinfo(host, String(port), &hints, &res)
         guard rc == 0, let info = res else {
-            throw NetError("Не удалось определить адрес \(host)")
+            throw NetError(L("Не удалось определить адрес \(host)", "Could not resolve address \(host)"))
         }
         defer { freeaddrinfo(info) }
 
         let s = socket(info.pointee.ai_family, info.pointee.ai_socktype, info.pointee.ai_protocol)
-        guard s >= 0 else { throw NetError("Не удалось создать сокет") }
+        guard s >= 0 else { throw NetError(L("Не удалось создать сокет", "Could not create a socket")) }
 
         var one: Int32 = 1
         setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
@@ -56,13 +56,13 @@ final class TCPSocket {
             if errno != EINPROGRESS {
                 let msg = String(cString: strerror(errno))
                 Darwin.close(s)
-                throw NetError("Нет соединения: \(msg)")
+                throw NetError(L("Нет соединения: \(msg)", "No connection: \(msg)"))
             }
             var pfd = pollfd(fd: s, events: Int16(POLLOUT), revents: 0)
             let pr = poll(&pfd, 1, Int32(connectTimeout * 1000))
             if pr <= 0 {
                 Darwin.close(s)
-                throw NetError("Тайм-аут соединения с \(host):\(port)")
+                throw NetError(L("Тайм-аут соединения с \(host):\(port)", "Connection to \(host):\(port) timed out"))
             }
             var err: Int32 = 0
             var len = socklen_t(MemoryLayout<Int32>.size)
@@ -70,7 +70,7 @@ final class TCPSocket {
             if err != 0 {
                 let msg = String(cString: strerror(err))
                 Darwin.close(s)
-                throw NetError("Нет соединения: \(msg)")
+                throw NetError(L("Нет соединения: \(msg)", "No connection: \(msg)"))
             }
         }
         _ = fcntl(s, F_SETFL, flags)
@@ -100,13 +100,13 @@ final class TCPSocket {
     var isOpen: Bool { fd >= 0 }
 
     private func rawRecv(_ count: Int) throws -> [UInt8] {
-        guard fd >= 0 else { throw NetError("Соединение закрыто") }
+        guard fd >= 0 else { throw NetError(L("Соединение закрыто", "Connection closed")) }
         var tmp = [UInt8](repeating: 0, count: count)
         while true {
             let n = tmp.withUnsafeMutableBytes { Darwin.recv(self.fd, $0.baseAddress, count, 0) }
             if n < 0 {
                 if errno == EINTR { continue }
-                if errno == EAGAIN || errno == EWOULDBLOCK { throw NetError("Тайм-аут чтения") }
+                if errno == EAGAIN || errno == EWOULDBLOCK { throw NetError(L("Тайм-аут чтения", "Read timed out")) }
                 throw NetError(String(cString: strerror(errno)))
             }
             if n == 0 { return [] }
@@ -133,7 +133,7 @@ final class TCPSocket {
             let chunk = try readSome(max: 65536)
             if chunk.isEmpty { break }
             out.append(chunk)
-            if out.count > limit { throw NetError("Ответ слишком большой") }
+            if out.count > limit { throw NetError(L("Ответ слишком большой", "Response is too large")) }
         }
         return out
     }
@@ -160,14 +160,14 @@ final class TCPSocket {
     }
 
     func writeAll(_ data: Data) throws {
-        guard fd >= 0 else { throw NetError("Соединение закрыто") }
+        guard fd >= 0 else { throw NetError(L("Соединение закрыто", "Connection closed")) }
         try data.withUnsafeBytes { (p: UnsafeRawBufferPointer) in
             var off = 0
             while off < p.count {
                 let n = Darwin.send(self.fd, p.baseAddress! + off, p.count - off, 0)
                 if n < 0 {
                     if errno == EINTR { continue }
-                    if errno == EAGAIN || errno == EWOULDBLOCK { throw NetError("Тайм-аут записи") }
+                    if errno == EAGAIN || errno == EWOULDBLOCK { throw NetError(L("Тайм-аут записи", "Write timed out")) }
                     throw NetError(String(cString: strerror(errno)))
                 }
                 off += n

@@ -21,29 +21,29 @@ struct HomeView: View {
         .navigationTitle("HEN Companion")
         .refreshable { await app.connect(); await app.refreshPayload() }
         .alert("Payload HEN Companion", isPresented: $app.payloadAsk) {
-            Button("Да, отправить") { Task { await app.acceptPayload() } }
-            Button("Нет, только приложение", role: .cancel) { app.declinePayload() }
+            Button(L("Да, отправить", "Yes, send")) { Task { await app.acceptPayload() } }
+            Button(L("Нет, только приложение", "No, app only"), role: .cancel) { app.declinePayload() }
         } message: {
-            Text("Необязательный open-source payload живёт только в памяти PS4 (выключили — исчез). Он даёт «Играет сейчас», температуру, запуск и переключение игр. Он только читает состояние; риск: ошибка в payload может перезагрузить консоль. Без него остальное приложение работает полностью. Отправить?")
+            Text(L("Необязательный open-source payload живёт только в памяти PS4 (выключили — исчез). Он даёт «Играет сейчас», температуру, запуск и переключение игр. Он только читает состояние; риск: ошибка в payload может перезагрузить консоль. Без него остальное приложение работает полностью. Отправить?", "The optional open-source payload lives only in PS4 memory (it is gone once you power off). It provides “Now playing”, temperature, and game launching and switching. It only reads the console state; the risk is that a bug in the payload could reboot the console. The rest of the app works fully without it. Send it?"))
         }
-        .confirmationDialog("Найдено несколько консолей", isPresented: $app.showPickConsole, titleVisibility: .visible) {
+        .confirmationDialog(L("Найдено несколько консолей", "Several consoles found"), isPresented: $app.showPickConsole, titleVisibility: .visible) {
             ForEach(app.foundConsoles, id: \.self) { addr in
                 Button(addr) { app.ip = addr; Task { await app.connect() } }
             }
-            Button("Отмена", role: .cancel) {}
+            Button(L("Отмена", "Cancel"), role: .cancel) {}
         } message: {
-            Text("Выберите вашу PS4")
+            Text(L("Выберите вашу PS4", "Choose your PS4"))
         }
-        .alert("IP консоли", isPresented: $app.showManualIP) {
+        .alert(L("IP консоли", "Console IP"), isPresented: $app.showManualIP) {
             TextField("192.168.0.10", text: $ipDraft)
                 .keyboardType(.numbersAndPunctuation)
-            Button("Подключить") {
+            Button(L("Подключить", "Connect")) {
                 app.ip = ipDraft.trimmingCharacters(in: .whitespaces)
                 Task { await app.connect() }
             }
-            Button("Отмена", role: .cancel) {}
+            Button(L("Отмена", "Cancel"), role: .cancel) {}
         } message: {
-            Text("Введите IP-адрес PS4 в вашей сети (Настройки PS4 → Сеть → Состояние подключения).")
+            Text(L("Введите IP-адрес PS4 в вашей сети (Настройки PS4 → Сеть → Состояние подключения).", "Enter your PS4’s IP address on your network (PS4 Settings → Network → View Connection Status)."))
         }
     }
 
@@ -56,21 +56,21 @@ struct HomeView: View {
     private var diagCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
-                Text("ДИАГНОСТИКА").font(.caption.weight(.semibold)).foregroundColor(app.theme.muted)
+                Text(L("ДИАГНОСТИКА", "DIAGNOSTICS")).font(.caption.weight(.semibold)).foregroundColor(app.theme.muted)
                 if !app.libraryStatus.isEmpty {
                     Text(app.libraryStatus).font(.footnote).foregroundColor(app.theme.muted)
                 }
-                PrimaryButton(title: app.diagBusy ? "Проверяю…" : "Проверить FTP и собрать отчёт", icon: "stethoscope") {
+                PrimaryButton(title: app.diagBusy ? L("Проверяю…", "Checking…") : L("Проверить FTP и собрать отчёт", "Check FTP and build a report"), icon: "stethoscope") {
                     Task { await app.runDiagnostics() }
                 }
                 if !app.diagText.isEmpty {
                     HStack(spacing: 10) {
-                        SecondaryButton(title: "Копировать", icon: "doc.on.doc") {
+                        SecondaryButton(title: L("Копировать", "Copy"), icon: "doc.on.doc") {
                             UIPasteboard.general.string = app.diagText
-                            app.showToast("Отчёт скопирован")
+                            app.showToast(L("Отчёт скопирован", "Report copied"))
                         }
                         ShareLink(item: app.diagText) {
-                            HStack { Image(systemName: "square.and.arrow.up"); Text("Отправить") }
+                            HStack { Image(systemName: "square.and.arrow.up"); Text(L("Отправить", "Send")) }
                                 .frame(maxWidth: .infinity).padding(.vertical, 11)
                                 .foregroundColor(app.theme.accent)
                                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(app.theme.accent.opacity(0.6), lineWidth: 1))
@@ -94,7 +94,7 @@ struct HomeView: View {
                 .frame(width: 56, height: 56)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(app.displayName).font(.title3.weight(.semibold)).foregroundColor(app.theme.text)
-                    Text(app.hen.known ? app.hen.badge : "HEN не определён")
+                    Text(app.hen.known ? app.hen.badge : L("HEN не определён", "HEN not detected"))
                         .font(.subheadline).foregroundColor(app.theme.muted)
                 }
                 Spacer()
@@ -107,7 +107,7 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     StatusDot(color: app.connected ? app.theme.good : (app.statusIsError ? app.theme.bad : app.theme.muted))
-                    Text(app.connected ? "Подключено" : "Не подключено")
+                    Text(app.connected ? L("Подключено", "Connected") : L("Не подключено", "Not connected"))
                         .font(.headline).foregroundColor(app.theme.text)
                     Spacer()
                     if app.connecting { ProgressView() }
@@ -126,21 +126,21 @@ struct HomeView: View {
                         .foregroundColor(app.theme.text)
                 }
                 if let t = app.lastUpdate, app.connected {
-                    Text("Обновлено: \(HomeView.timeString(t))").font(.caption).foregroundColor(app.theme.muted)
+                    Text(L("Обновлено: \(HomeView.timeString(t))", "Updated: \(HomeView.timeString(t))")).font(.caption).foregroundColor(app.theme.muted)
                 }
                 if app.discovering {
                     ProgressView(value: app.discoveryProgress)
-                    SecondaryButton(title: "Отменить поиск", icon: "xmark") { app.cancelDiscovery() }
+                    SecondaryButton(title: L("Отменить поиск", "Cancel search"), icon: "xmark") { app.cancelDiscovery() }
                 } else {
                     HStack(spacing: 10) {
                         if app.connected {
-                            PrimaryButton(title: "Отключить", icon: "bolt.slash.fill", destructive: true) { app.disconnect() }
+                            PrimaryButton(title: L("Отключить", "Disconnect"), icon: "bolt.slash.fill", destructive: true) { app.disconnect() }
                         } else {
-                            PrimaryButton(title: "Подключить", icon: "bolt.fill") { Task { await app.connect() } }
+                            PrimaryButton(title: L("Подключить", "Connect"), icon: "bolt.fill") { Task { await app.connect() } }
                         }
-                        SecondaryButton(title: "Найти PS4", icon: "magnifyingglass") { Task { await app.discover() } }
+                        SecondaryButton(title: L("Найти PS4", "Find PS4"), icon: "magnifyingglass") { Task { await app.discover() } }
                     }
-                    SecondaryButton(title: "Ввести IP вручную", icon: "keyboard") {
+                    SecondaryButton(title: L("Ввести IP вручную", "Enter IP manually"), icon: "keyboard") {
                         ipDraft = app.ip
                         app.showManualIP = true
                     }
@@ -152,22 +152,22 @@ struct HomeView: View {
     private func nowPlayingCard(_ p: PayloadClient.Status) -> some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
-                Text("СЕЙЧАС ИГРАЕТ").font(.caption.weight(.semibold)).foregroundColor(app.theme.muted)
+                Text(L("СЕЙЧАС ИГРАЕТ", "NOW PLAYING")).font(.caption.weight(.semibold)).foregroundColor(app.theme.muted)
                 if p.titleId.isEmpty {
-                    Text("Ни одна игра не запущена").foregroundColor(app.theme.text)
+                    Text(L("Ни одна игра не запущена", "No game is running")).foregroundColor(app.theme.text)
                 } else {
                     HStack(spacing: 12) {
                         CoverView(id: p.titleId).frame(width: 64, height: 64).cornerRadius(10)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(app.gameName(p.titleId)).font(.headline).foregroundColor(app.theme.text)
                             Text(p.titleId).font(.caption).foregroundColor(app.theme.muted)
-                            Text("Время (отслеживается приложением): \(formatDuration(app.monitoredSeconds(p.titleId)))")
+                            Text(L("Время (отслеживается приложением): \(formatDuration(app.monitoredSeconds(p.titleId)))", "Time (tracked by the app): \(formatDuration(app.monitoredSeconds(p.titleId)))"))
                                 .font(.caption).foregroundColor(app.theme.muted)
                         }
                     }
                 }
                 if p.tempC >= 0 || p.socTempC >= 0 {
-                    Text("Температура: CPU \(p.tempC >= 0 ? "\(p.tempC) °C" : "—") · SoC \(p.socTempC >= 0 ? "\(p.socTempC) °C" : "—")")
+                    Text(L("Температура: CPU \(p.tempC >= 0 ? "\(p.tempC) °C" : "—") · SoC \(p.socTempC >= 0 ? "\(p.socTempC) °C" : "—")", "Temperature: CPU \(p.tempC >= 0 ? "\(p.tempC) °C" : "—") · SoC \(p.socTempC >= 0 ? "\(p.socTempC) °C" : "—")"))
                         .font(.footnote).foregroundColor(app.theme.muted)
                 }
             }
@@ -177,9 +177,9 @@ struct HomeView: View {
     private var statsCard: some View {
         Card {
             VStack(spacing: 10) {
-                KeyValueRow(key: "Игры и приложения", value: "\(app.games.count)")
-                KeyValueRow(key: "Трофеи", value: app.trophies.totalTrophies > 0 ? "\(app.trophies.totalUnlocked) из \(app.trophies.totalTrophies)" : "—")
-                KeyValueRow(key: "Payload", value: app.payload == nil ? "не активен" : "v\(app.payload!.version)")
+                KeyValueRow(key: L("Игры и приложения", "Games and apps"), value: "\(app.games.count)")
+                KeyValueRow(key: L("Трофеи", "Trophies"), value: app.trophies.totalTrophies > 0 ? L("\(app.trophies.totalUnlocked) из \(app.trophies.totalTrophies)", "\(app.trophies.totalUnlocked) of \(app.trophies.totalTrophies)") : "—")
+                KeyValueRow(key: "Payload", value: app.payload == nil ? L("не активен", "inactive") : "v\(app.payload!.version)")
                 if app.libraryLoading {
                     ProgressView(value: app.libraryProgress)
                     Text(app.libraryStatus).font(.caption).foregroundColor(app.theme.muted)

@@ -33,13 +33,13 @@ enum ConsoleService {
         let cache = dir.appendingPathComponent("app.db")
         do {
             if stampUnchanged(ftp, path, cache) && SQLiteDB.looksLikeSqlite(cache) {
-                diag += "app.db: локальный кэш (размер/дата те же)\n"
+                diag += L("app.db: локальный кэш (размер/дата те же)\n", "app.db: local cache (same size/date)\n")
                 return AppDbReader.read(dbURL: cache, diag: &diag)
             }
             let tmp = dir.appendingPathComponent("app.db.tmp")
             let bytes = try ftp.downloadToFile(path, dest: tmp)
             if bytes <= 0 || !SQLiteDB.looksLikeSqlite(tmp) {
-                diag += "app.db: не похоже на SQLite (\(bytes) Б)\n"
+                diag += L("app.db: не похоже на SQLite (\(bytes) Б)\n", "app.db: does not look like SQLite (\(bytes) B)\n")
                 try? FileManager.default.removeItem(at: tmp)
                 return [:]
             }
@@ -266,16 +266,16 @@ enum ConsoleService {
         func addIds(_ root: String) {
             do {
                 let names = try ftp.listNames(root)
-                diag += "LIST \(root): \(names.count) записей\n"
+                diag += L("LIST \(root): \(names.count) записей\n", "LIST \(root): \(names.count) entries\n")
                 for n in names where n.regexTest("^[A-Z]{4}[0-9]{5}$") && !ids.contains(n) { ids.append(n) }
             } catch {
-                diag += "LIST \(root): ОШИБКА \(shortError(error))\n"
+                diag += L("LIST \(root): ОШИБКА \(shortError(error))\n", "LIST \(root): ERROR \(shortError(error))\n")
             }
         }
         addIds("/user/app")
         addIds("/mnt/ext0/user/app")
         if ids.isEmpty { addIds("/user/appmeta") }
-        diag += "тайтлов найдено: \(ids.count)\n"
+        diag += L("тайтлов найдено: \(ids.count)\n", "titles found: \(ids.count)\n")
 
         let appDb = readAppDb(ftp, diag: &diag)
 
@@ -288,7 +288,7 @@ enum ConsoleService {
             if c == "ac" || c == "gp" { continue }
             ids.append(k)
         }
-        diag += "после объединения с appmeta и app.db: \(ids.count) (из них без папки в /user/app: \(ids.count - installedIds.count))\n"
+        diag += L("после объединения с appmeta и app.db: \(ids.count) (из них без папки в /user/app: \(ids.count - installedIds.count))\n", "after merging with appmeta and app.db: \(ids.count) (without a folder in /user/app: \(ids.count - installedIds.count))\n")
 
         var patchIds = Set<String>()
         for root in ["/user/patch", "/mnt/ext0/user/patch"] {
@@ -398,26 +398,26 @@ enum ConsoleService {
             if stampUnchanged(ftp, path, dest) && SQLiteDB.looksLikeSqlite(dest) {
                 var schema = ""
                 if let cached = try? TrophyReader.read(dbURL: dest, userId: user, diag: &schema), cached.schemaRecognized {
-                    diag += "кэш, \(cached.sets.count) наборов\n"
+                    diag += L("кэш, \(cached.sets.count) наборов\n", "cache, \(cached.sets.count) sets\n")
                     return cached
                 }
             }
             let tmp = dir.appendingPathComponent("\(user).db.tmp")
             let bytes = try ftp.downloadToFile(path, dest: tmp)
             if bytes <= 0 || !SQLiteDB.looksLikeSqlite(tmp) {
-                diag += "скачано \(bytes) Б, не SQLite\n"
+                diag += L("скачано \(bytes) Б, не SQLite\n", "downloaded \(bytes) B, not SQLite\n")
                 try? FileManager.default.removeItem(at: tmp)
                 return nil
             }
             var schema = ""
             let result = try TrophyReader.read(dbURL: tmp, userId: user, diag: &schema)
-            diag += "ок, \(bytes) Б\n\(schema)"
+            diag += L("ок, \(bytes) Б\n\(schema)", "ok, \(bytes) B\n\(schema)")
             if result.schemaRecognized {
                 try? FileManager.default.removeItem(at: dest)
                 try? FileManager.default.moveItem(at: tmp, to: dest)
                 saveStamp(ftp, path)
             } else {
-                diag += "схема не распознана\n"
+                diag += L("схема не распознана\n", "schema not recognized\n")
                 try? FileManager.default.removeItem(at: tmp)
             }
             return result
@@ -486,7 +486,7 @@ enum ConsoleService {
         try ftp.connect()
         defer { ftp.close() }
         let users = listUsers(ftp)
-        diag += "пользователей: \(users.count)\n"
+        diag += L("пользователей: \(users.count)\n", "users: \(users.count)\n")
         var results: [TrophyData.Result] = []
         for user in users {
             let paths = ["/user/home/\(user)/trophy/db/trophy_local.db",
@@ -650,7 +650,7 @@ enum ConsoleService {
         guard let entry = try ftp.listEntries("/data/GoldHEN").first(where: { $0.name == "plugins.ini" }) else { return nil }
         let data = try ftp.download(iniPath, maxBytes: 1024 * 1024)
         guard data.count == Int(entry.size), let text = String(data: data, encoding: .utf8) else {
-            throw NetError("Не удалось прочитать plugins.ini целиком")
+            throw NetError(L("Не удалось прочитать plugins.ini целиком", "Could not read plugins.ini completely"))
         }
         return text
     }
@@ -690,7 +690,7 @@ enum ConsoleService {
         }
         if newPath != item.path {
             let code = try ftp.rename(from: item.path, to: newPath)
-            if code >= 400 { throw NetError("Консоль отклонила переименование (код \(code))") }
+            if code >= 400 { throw NetError(L("Консоль отклонила переименование (код \(code))", "The console rejected the rename (code \(code))")) }
         }
         guard item.kind == "plugins" else { return }
         let old = try readPluginsIni(ftp)
@@ -820,27 +820,27 @@ enum ConsoleService {
         }
         do {
             let f = try fresh()
-            out += "Подключение: OK · \(f.connectMs) мс\nБаннер: \(f.banner)\n"
+            out += L("Подключение: OK · \(f.connectMs) мс\nБаннер: \(f.banner)\n", "Connection: OK · \(f.connectMs) ms\nBanner: \(f.banner)\n")
             for cmd in ["SYST", "PWD", "FEAT"] {
-                let r = (try? f.rawCommand(cmd)) ?? "нет ответа"
+                let r = (try? f.rawCommand(cmd)) ?? L("нет ответа", "no reply")
                 out += "\(cmd): \(r.replacingOccurrences(of: "\n", with: " | "))\n"
             }
             out += "SIZE app.db: \(f.size("/system_data/priv/mms/app.db"))\n"
             f.close()
         } catch {
-            return "Подключение: ОШИБКА \(shortError(error))\n"
+            return L("Подключение: ОШИБКА \(shortError(error))\n", "Connection: ERROR \(shortError(error))\n")
         }
         for path in ["/", "/user", "/user/app", "/user/appmeta", "/mnt/ext0/user/app", "/user/home", "/system_data/priv/mms"] {
             do {
                 let f = try fresh()
                 defer { f.close() }
                 let lines = try f.listRaw(path)
-                out += "\nLIST \(path): \(lines.count) строк\n"
+                out += L("\nLIST \(path): \(lines.count) строк\n", "\nLIST \(path): \(lines.count) lines\n")
                 for l in lines.prefix(4) { out += "  \(l)\n" }
                 let names = lines.compactMap { FtpClient.parseListName($0) }
-                out += "  разобрано имён: \(names.count), например: \(names.prefix(3).joined(separator: ", "))\n"
+                out += L("  разобрано имён: \(names.count), например: \(names.prefix(3).joined(separator: ", "))\n", "  names parsed: \(names.count), for example: \(names.prefix(3).joined(separator: ", "))\n")
             } catch {
-                out += "\nLIST \(path): ОШИБКА \(shortError(error))\n"
+                out += L("\nLIST \(path): ОШИБКА \(shortError(error))\n", "\nLIST \(path): ERROR \(shortError(error))\n")
             }
         }
         return out

@@ -62,9 +62,9 @@ struct PayloadsView: View {
         }
         .buttonStyle(.plain)
         .contextMenu {
-            Button { editing = f } label: { Label("Изменить имя и иконку", systemImage: "pencil") }
+            Button { editing = f } label: { Label(L("Изменить имя и иконку", "Edit name and icon"), systemImage: "pencil") }
             if !f.remote {
-                Button(role: .destructive) { app.deleteLocalPayload(f) } label: { Label("Удалить с телефона", systemImage: "trash") }
+                Button(role: .destructive) { app.deleteLocalPayload(f) } label: { Label(L("Удалить с телефона", "Delete from phone"), systemImage: "trash") }
             }
         }
     }
@@ -88,10 +88,10 @@ struct PayloadEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Название") {
+                Section(L("Название", "Name")) {
                     TextField(file.name, text: $name)
                 }
-                Section("Иконка") {
+                Section(L("Иконка", "Icon")) {
                     HStack {
                         Spacer()
                         preview
@@ -113,22 +113,22 @@ struct PayloadEditor: View {
                         }
                     }
                     PhotosPicker(selection: $picked, matching: .images) {
-                        Label("Выбрать фото", systemImage: "photo")
+                        Label(L("Выбрать фото", "Choose photo"), systemImage: "photo")
                     }
                 }
                 Section {
-                    Button("Сбросить оформление", role: .destructive) {
+                    Button(L("Сбросить оформление", "Reset appearance"), role: .destructive) {
                         app.resetPayloadStyle(file)
                         dismiss()
                     }
                 }
             }
-            .navigationTitle("Оформление")
+            .navigationTitle(L("Оформление", "Customize"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(L("Отмена", "Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Готово") {
+                    Button(L("Готово", "Done")) {
                         app.setPayloadStyle(file, name: name, symbol: symbol, image: newImage, clearImage: clearImage)
                         dismiss()
                     }

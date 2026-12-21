@@ -26,7 +26,7 @@ enum AppDbReader {
                     diag += "app.db \(table): \(shortError(error))\n"
                 }
             }
-            diag += "app.db: \(out.count) тайтл(ов) с метаданными\n"
+            diag += L("app.db: \(out.count) тайтл(ов) с метаданными\n", "app.db: \(out.count) title(s) with metadata\n")
         } catch {
             diag += "app.db: \(shortError(error))\n"
         }

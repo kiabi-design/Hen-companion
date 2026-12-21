@@ -33,7 +33,7 @@ final class SQLiteDB {
     init(path: String) throws {
         let rc = sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil)
         if rc != SQLITE_OK {
-            let msg = db.map { String(cString: sqlite3_errmsg($0)) } ?? "код \(rc)"
+            let msg = db.map { String(cString: sqlite3_errmsg($0)) } ?? L("код \(rc)", "code \(rc)")
             if let d = db { sqlite3_close(d) }
             db = nil
             throw NetError("SQLite: \(msg)")

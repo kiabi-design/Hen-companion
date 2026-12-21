@@ -200,14 +200,14 @@ struct UpdateOverlay: View {
                 Color.black.opacity(0.6).ignoresSafeArea()
                 Card {
                     VStack(spacing: 12) {
-                        Text("Доступно обновление").font(.headline).foregroundColor(app.theme.text)
-                        Text("Вышла версия \(update.version). У вас \(AppUpdate.currentVersion).")
+                        Text(L("Доступно обновление", "Update available")).font(.headline).foregroundColor(app.theme.text)
+                        Text(L("Вышла версия \(update.version). У вас \(AppUpdate.currentVersion).", "Version \(update.version) is out. You have \(AppUpdate.currentVersion)."))
                             .font(.subheadline).foregroundColor(app.theme.muted).multilineTextAlignment(.center)
-                        PrimaryButton(title: "Скачать", icon: "arrow.down.circle.fill") {
+                        PrimaryButton(title: L("Скачать", "Download"), icon: "arrow.down.circle.fill") {
                             openURL(update.page)
                             app.availableUpdate = nil
                         }
-                        SecondaryButton(title: "Обновить позже") { app.availableUpdate = nil }
+                        SecondaryButton(title: L("Обновить позже", "Update later")) { app.availableUpdate = nil }
                     }
                 }
                 .frame(maxWidth: 340)

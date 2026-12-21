@@ -34,7 +34,7 @@ final class FtpClient {
 
     func connect() throws {
         if FtpClient.gate.wait(timeout: .now() + 60) == .timedOut {
-            throw NetError("Очередь FTP занята (тайм-аут)")
+            throw NetError(L("Очередь FTP занята (тайм-аут)", "FTP queue is busy (timeout)"))
         }
         gateHeld = true
         do { try connectLocked() }
@@ -49,7 +49,7 @@ final class FtpClient {
         var code = try command("USER anonymous")
         if code == 331 { code = try command("PASS ps4companion@localhost") }
         if code != 230 && code != 202 {
-            throw NetError("FTP отказал во входе (код \(code))")
+            throw NetError(L("FTP отказал во входе (код \(code))", "FTP login refused (code \(code))"))
         }
         _ = try command("TYPE I")
     }
@@ -74,7 +74,7 @@ final class FtpClient {
     }
 
     private func commandText(_ cmd: String) throws -> String {
-        guard let c = control else { throw NetError("FTP не подключён") }
+        guard let c = control else { throw NetError(L("FTP не подключён", "FTP is not connected")) }
         try c.writeString(cmd + "\r\n")
         return try readReplyText()
     }
@@ -84,7 +84,7 @@ final class FtpClient {
     }
 
     private func readReplyText() throws -> String {
-        guard let c = control else { throw NetError("FTP не подключён") }
+        guard let c = control else { throw NetError(L("FTP не подключён", "FTP is not connected")) }
         var lines: [String] = []
         while let line = try c.readLine() {
             lines.append(line)
@@ -92,7 +92,7 @@ final class FtpClient {
             if chars.count >= 4, chars[0].isNumber, chars[3] == " " { break }
             if chars.count < 4 { break }
         }
-        if lines.isEmpty { throw NetError("FTP закрыл соединение без ответа") }
+        if lines.isEmpty { throw NetError(L("FTP закрыл соединение без ответа", "FTP closed the connection without a reply")) }
         return lines.joined(separator: "\n")
     }
 
@@ -104,11 +104,11 @@ final class FtpClient {
     private func openDataSocket() throws -> TCPSocket {
         let reply = try commandText("PASV")
         guard reply.hasPrefix("227") else {
-            throw NetError("PASV отклонён: \(reply.trimmingCharacters(in: .whitespacesAndNewlines))")
+            throw NetError(L("PASV отклонён: \(reply.trimmingCharacters(in: .whitespacesAndNewlines))", "PASV rejected: \(reply.trimmingCharacters(in: .whitespacesAndNewlines))"))
         }
         guard let m = reply.regexMatch("\\((\\d+),(\\d+),(\\d+),(\\d+),(\\d+),(\\d+)\\)"),
               m.count >= 7, let p1 = Int(m[5]), let p2 = Int(m[6]) else {
-            throw NetError("Не удалось разобрать ответ PASV")
+            throw NetError(L("Не удалось разобрать ответ PASV", "Could not parse the PASV reply"))
         }
         // IP из ответа игнорируем — используем хост управляющего канала.
         return try TCPSocket(host: host, port: p1 * 256 + p2, connectTimeout: 4, readTimeout: 15)
@@ -123,7 +123,7 @@ final class FtpClient {
         let code = try command("LIST \(path)")
         if code >= 400 {
             data.close()
-            throw NetError("LIST \(path) отклонён (код \(code))")
+            throw NetError(L("LIST \(path) отклонён (код \(code))", "LIST \(path) rejected (code \(code))"))
         }
         var all = Data()
         do { all = try data.readAll(limit: 64 * 1024 * 1024) }
@@ -267,7 +267,7 @@ final class FtpClient {
             if rest >= 400 { data.close(); throw NetError("REST \(offset) → \(rest)") }
         }
         let code = try command("RETR \(path)")
-        if code >= 400 { data.close(); throw NetError("Файл не найден: \(path) (код \(code))") }
+        if code >= 400 { data.close(); throw NetError(L("Файл не найден: \(path) (код \(code))", "File not found: \(path) (code \(code))")) }
         return data
     }
 
@@ -277,7 +277,7 @@ final class FtpClient {
         let code = try command("RETR \(path)")
         if code >= 400 {
             data.close()
-            throw NetError("Файл не найден: \(path) (код \(code))")
+            throw NetError(L("Файл не найден: \(path) (код \(code))", "File not found: \(path) (code \(code))"))
         }
         var out = Data()
         do {
@@ -287,7 +287,7 @@ final class FtpClient {
                 out.append(chunk)
                 if out.count > maxBytes {
                     data.close()
-                    throw NetError("Файл больше \(maxBytes / 1024) КБ: \(path)")
+                    throw NetError(L("Файл больше \(maxBytes / 1024) КБ: \(path)", "File is larger than \(maxBytes / 1024) KB: \(path)"))
                 }
             }
         } catch { data.close(); throw error }
@@ -306,7 +306,7 @@ final class FtpClient {
         let code = try command("RETR \(path)")
         if code >= 400 {
             data.close()
-            throw NetError("Файл не найден: \(path) (код \(code))")
+            throw NetError(L("Файл не найден: \(path) (код \(code))", "File not found: \(path) (code \(code))"))
         }
         let fm = FileManager.default
         try? fm.createDirectory(at: dest.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -316,7 +316,7 @@ final class FtpClient {
         var received: Int64 = 0
         do {
             while true {
-                if let c = isCancelled, c() { throw NetError("Отменено") }
+                if let c = isCancelled, c() { throw NetError(L("Отменено", "Cancelled")) }
                 let chunk = try data.readSome(max: 65536)
                 if chunk.isEmpty { break }
                 try handle.write(contentsOf: chunk)
@@ -331,9 +331,9 @@ final class FtpClient {
         try? handle.close()
         data.close()
         let done = (try? readReply()) ?? 0
-        if done >= 400 { throw NetError("Загрузка не подтверждена (код \(done))") }
+        if done >= 400 { throw NetError(L("Загрузка не подтверждена (код \(done))", "Download not confirmed (code \(done))")) }
         if total > 0 && received != total {
-            throw NetError("Размер не совпал: получено \(received) Б из \(total) Б")
+            throw NetError(L("Размер не совпал: получено \(received) Б из \(total) Б", "Size mismatch: received \(received) B of \(total) B"))
         }
         return received
     }
@@ -348,13 +348,13 @@ final class FtpClient {
         let code = try command("STOR \(remotePath)")
         if code >= 400 {
             data.close()
-            throw NetError("Отправка \(remotePath) отклонена (код \(code))")
+            throw NetError(L("Отправка \(remotePath) отклонена (код \(code))", "Upload of \(remotePath) rejected (code \(code))"))
         }
         let handle = try FileHandle(forReadingFrom: fileURL)
         var sent: Int64 = 0
         do {
             while true {
-                if let c = isCancelled, c() { throw NetError("Отменено") }
+                if let c = isCancelled, c() { throw NetError(L("Отменено", "Cancelled")) }
                 let more: Bool = try autoreleasepool {
                     guard let chunk = try handle.read(upToCount: 65536), !chunk.isEmpty else { return false }
                     try data.writeAll(chunk)
@@ -373,7 +373,7 @@ final class FtpClient {
         data.shutdownWrite()
         data.close()
         let done = (try? readReply()) ?? 0
-        if done >= 400 { throw NetError("Отправка не подтверждена (код \(done))") }
+        if done >= 400 { throw NetError(L("Отправка не подтверждена (код \(done))", "Upload not confirmed (code \(done))")) }
     }
 
     func upload(remotePath: String, data bytes: Data) throws {
@@ -381,13 +381,13 @@ final class FtpClient {
         let code = try command("STOR \(remotePath)")
         if code >= 400 {
             data.close()
-            throw NetError("Отправка \(remotePath) отклонена (код \(code))")
+            throw NetError(L("Отправка \(remotePath) отклонена (код \(code))", "Upload of \(remotePath) rejected (code \(code))"))
         }
         do { try data.writeAll(bytes) } catch { data.close(); throw error }
         data.shutdownWrite()
         data.close()
         let done = (try? readReply()) ?? 0
-        if done >= 400 { throw NetError("Отправка не подтверждена (код \(done))") }
+        if done >= 400 { throw NetError(L("Отправка не подтверждена (код \(done))", "Upload not confirmed (code \(done))")) }
     }
 
     /// Скачивает не более maxBytes и выбрасывает данные (тест скорости сети).
@@ -398,7 +398,7 @@ final class FtpClient {
         let code = try command("RETR \(path)")
         if code >= 400 {
             data.close()
-            throw NetError("Файл не найден: \(path) (код \(code))")
+            throw NetError(L("Файл не найден: \(path) (код \(code))", "File not found: \(path) (code \(code))"))
         }
         var received: Int64 = 0
         do {

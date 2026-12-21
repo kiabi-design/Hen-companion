@@ -41,8 +41,8 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         HCRepository: "$(HC_REPOSITORY)"
-        CFBundleDevelopmentRegion: ru
-        CFBundleLocalizations: [ru]
+        CFBundleDevelopmentRegion: en
+        CFBundleLocalizations: [ru, en]
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

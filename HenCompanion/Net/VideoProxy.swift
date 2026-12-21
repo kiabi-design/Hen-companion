@@ -37,7 +37,7 @@ final class VideoProxy {
 
     func start() throws {
         let s = socket(AF_INET, SOCK_STREAM, 0)
-        guard s >= 0 else { throw NetError("Не удалось создать локальный сервер") }
+        guard s >= 0 else { throw NetError(L("Не удалось создать локальный сервер", "Could not create the local server")) }
         var yes: Int32 = 1
         setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
         setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size))

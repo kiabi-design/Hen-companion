@@ -19,6 +19,12 @@ final class AppModel: ObservableObject {
 
     // MARK: Настройки
     @Published var ip: String { didSet { UserDefaults.standard.set(ip, forKey: "ip") } }
+    @Published var language = AppLanguage.selected {
+        didSet {
+            UserDefaults.standard.set(language.rawValue, forKey: AppLanguage.storageKey)
+            refreshLocalizedState()
+        }
+    }
     @Published var themeKind: ThemeKind { didSet { UserDefaults.standard.set(themeKind.rawValue, forKey: "theme") } }
     @Published var manualName: String { didSet { UserDefaults.standard.set(manualName, forKey: "manual_name") } }
     @Published var tempAlertC: Int { didSet { UserDefaults.standard.set(tempAlertC, forKey: "temp_alert") } }
@@ -32,7 +38,7 @@ final class AppModel: ObservableObject {
     // MARK: Подключение
     @Published var connected = false
     @Published var connecting = false
-    @Published var statusText = "Не подключено"
+    @Published var statusText = L("Не подключено", "Not connected")
     @Published var statusIsError = false
     @Published var hen = HenInfo()
     @Published var payload: PayloadClient.Status?
@@ -129,6 +135,16 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Сохранённые тексты статусов не переводятся сами: сбрасываем их при смене языка.
+    private func refreshLocalizedState() {
+        setStatus(connected ? L("Подключено", "Connected") : L("Не подключено", "Not connected"))
+        libraryStatus = ""
+        trophyStatus = ""
+        captureStatus = ""
+        modsStatus = ""
+        if !speedRunning { speedLines = [] }
+    }
+
     func setStatus(_ text: String, error: Bool = false) {
         statusText = text
         statusIsError = error
@@ -201,7 +217,7 @@ final class AppModel: ObservableObject {
     var displayName: String {
         if !manualName.trimmingCharacters(in: .whitespaces).isEmpty { return manualName }
         if let p = payload, !p.userName.isEmpty { return p.userName }
-        return "Игрок"
+        return L("Игрок", "Player")
     }
 
     // MARK: Уведомления
@@ -226,8 +242,8 @@ final class AppModel: ObservableObject {
         discoveryProgress = 0
         discoveryCancelled = Box<Bool>(false)
         let cancelFlag = discoveryCancelled
-        setStatus("Ищу PS4 в локальной сети…")
-        addLog("discover", "поиск консоли в сети")
+        setStatus(L("Ищу PS4 в локальной сети…", "Searching for a PS4 on the local network…"))
+        addLog("discover", L("поиск консоли в сети", "searching for a console on the network"))
         let found: [String] = (try? await runBlocking {
             NetworkUtil.discover(isCancelled: { cancelFlag.withLock { $0 } },
                                  progress: { [weak self] d, t in
@@ -237,11 +253,11 @@ final class AppModel: ObservableObject {
         }) ?? []
         discovering = false
         if cancelFlag.withLock({ $0 }) {
-            setStatus("Поиск отменён")
+            setStatus(L("Поиск отменён", "Search cancelled"))
             return
         }
         if found.isEmpty {
-            setStatus("Консоль не найдена. Введите IP вручную.", error: true)
+            setStatus(L("Консоль не найдена. Введите IP вручную.", "No console found. Enter the IP manually."), error: true)
             showManualIP = true
         } else if found.count == 1 {
             ip = found[0]
@@ -249,7 +265,7 @@ final class AppModel: ObservableObject {
         } else {
             foundConsoles = found
             showPickConsole = true
-            setStatus("Найдено консолей: \(found.count). Выберите свою.")
+            setStatus(L("Найдено консолей: \(found.count). Выберите свою.", "Consoles found: \(found.count). Choose yours."))
         }
     }
 
@@ -263,11 +279,11 @@ final class AppModel: ObservableObject {
         let target = ip.trimmingCharacters(in: .whitespaces)
         if target.isEmpty { await discover(); return }
         guard NetworkUtil.isValidIPv4(target) else {
-            setStatus("Неверный IP-адрес", error: true)
+            setStatus(L("Неверный IP-адрес", "Invalid IP address"), error: true)
             return
         }
         connecting = true
-        setStatus("Подключаюсь к \(target)…")
+        setStatus(L("Подключаюсь к \(target)…", "Connecting to \(target)…"))
         do {
             let banner: String = try await runBlocking {
                 let f = FtpClient(host: target)
@@ -279,8 +295,8 @@ final class AppModel: ObservableObject {
             hen = HenDetector.fromBanner(banner)
             connected = true
             lastUpdate = Date()
-            setStatus("Подключено" + (hen.badge.isEmpty ? "" : " · \(hen.badge)"))
-            addLog("connect", "подключено \(target) · \(hen.badge) · баннер: \(hen.banner)")
+            setStatus(L("Подключено", "Connected") + (hen.badge.isEmpty ? "" : " · \(hen.badge)"))
+            addLog("connect", L("подключено \(target) · \(hen.badge) · баннер: \(hen.banner)", "connected \(target) · \(hen.badge) · banner: \(hen.banner)"))
             requestNotificationPermission()
             startPolling()
             await refreshPayload()
@@ -288,8 +304,8 @@ final class AppModel: ObservableObject {
             Task { await self.loadLibrary(force: false) }
         } catch {
             connected = false
-            setStatus("Не удалось подключиться: \(shortError(error))", error: true)
-            addLog("connect", "ошибка: \(shortError(error))")
+            setStatus(L("Не удалось подключиться: \(shortError(error))", "Could not connect: \(shortError(error))"), error: true)
+            addLog("connect", L("ошибка: \(shortError(error))", "error: \(shortError(error))"))
         }
         connecting = false
     }
@@ -300,8 +316,8 @@ final class AppModel: ObservableObject {
         connected = false
         payload = nil
         endCurrentSession()
-        setStatus("Отключено")
-        addLog("connect", "отключено")
+        setStatus(L("Отключено", "Disconnected"))
+        addLog("connect", L("отключено", "disconnected"))
     }
 
     // MARK: Опрос payload
@@ -344,14 +360,14 @@ final class AppModel: ObservableObject {
                 currentTitle = p.titleId
                 currentStart = Date()
                 let name = gameName(p.titleId)
-                addLog("playing", "играет: \(name) (\(p.titleId))")
-                notify("Сейчас играет", name)
+                addLog("playing", L("играет: \(name) (\(p.titleId))", "playing: \(name) (\(p.titleId))"))
+                notify(L("Сейчас играет", "Now playing"), name)
             }
         }
         if p.tempC >= tempAlertC || p.socTempC >= tempAlertC {
             if Date().timeIntervalSince(lastTempAlert) > 600 {
                 lastTempAlert = Date()
-                notify("Перегрев PS4", "Температура \(max(p.tempC, p.socTempC)) °C")
+                notify(L("Перегрев PS4", "PS4 overheating"), L("Температура \(max(p.tempC, p.socTempC)) °C", "Temperature \(max(p.tempC, p.socTempC)) °C"))
             }
         }
     }
@@ -387,14 +403,14 @@ final class AppModel: ObservableObject {
     func declinePayload() {
         payloadDeclined = true
         payloadAsk = false
-        addLog("payload", "пользователь отказался от payload")
+        addLog("payload", L("пользователь отказался от payload", "user declined the payload"))
     }
 
     func revokePayloadConsent() {
         payloadConsent = false
         payloadDeclined = false
-        addLog("payload", "согласие на payload отозвано")
-        showToast("Согласие отозвано")
+        addLog("payload", L("согласие на payload отозвано", "payload consent revoked"))
+        showToast(L("Согласие отозвано", "Consent revoked"))
     }
 
     func enablePayloadAgain() {
@@ -406,7 +422,7 @@ final class AppModel: ObservableObject {
         let target = ip
         guard !target.isEmpty, !payloadBusy else { return }
         guard let data = PayloadClient.bundledPayload() else {
-            showToast("Payload не найден в приложении")
+            showToast(L("Payload не найден в приложении", "Payload not found in the app"))
             return
         }
         payloadBusy = true
@@ -414,50 +430,50 @@ final class AppModel: ObservableObject {
         let already: PayloadClient.Status? = (try? await runBlocking { PayloadClient.probe(ip: target) }) ?? nil
         if let a = already {
             payload = a
-            showToast("Payload уже работает")
+            showToast(L("Payload уже работает", "Payload is already running"))
             return
         }
         do {
             try await runBlocking { try PayloadClient.sendToBinLoader(ip: target, payload: data) }
-            addLog("payload", "payload отправлен в BinLoader (\(data.count) Б)")
+            addLog("payload", L("payload отправлен в BinLoader (\(data.count) Б)", "payload sent to BinLoader (\(data.count) B)"))
             for _ in 0..<8 {
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
                 await refreshPayload()
                 if payload != nil { break }
             }
-            if payload != nil { showToast("Payload запущен") }
-            else { showToast("Payload не ответил. Продолжаю только с FTP.") }
+            if payload != nil { showToast(L("Payload запущен", "Payload started")) }
+            else { showToast(L("Payload не ответил. Продолжаю только с FTP.", "Payload did not respond. Continuing with FTP only.")) }
         } catch {
-            addLog("payload", "ошибка отправки: \(shortError(error))")
-            showToast("BinLoader недоступен: \(shortError(error))")
+            addLog("payload", L("ошибка отправки: \(shortError(error))", "send error: \(shortError(error))"))
+            showToast(L("BinLoader недоступен: \(shortError(error))", "BinLoader unavailable: \(shortError(error))"))
         }
     }
 
     func quitPayload() async {
         let target = ip
         let ok = (try? await runBlocking { PayloadClient.quit(ip: target) }) ?? false
-        addLog("payload", ok ? "payload остановлен" : "payload не подтвердил остановку")
+        addLog("payload", ok ? L("payload остановлен", "payload stopped") : L("payload не подтвердил остановку", "payload did not confirm stopping"))
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         await refreshPayload()
-        showToast(ok ? "Payload остановлен" : "Остановка не подтверждена")
+        showToast(ok ? L("Payload остановлен", "Payload stopped") : L("Остановка не подтверждена", "Stop not confirmed"))
     }
 
     /// Отправка произвольного .bin/.elf в BinLoader по выбору пользователя.
     func sendCustomPayload(_ url: URL) async {
         let target = ip
-        guard !target.isEmpty else { showToast("Сначала подключитесь"); return }
+        guard !target.isEmpty else { showToast(L("Сначала подключитесь", "Connect first")); return }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: url), !data.isEmpty else {
-            showToast("Файл пуст или не читается")
+            showToast(L("Файл пуст или не читается", "File is empty or unreadable"))
             return
         }
         do {
             try await runBlocking { try PayloadClient.sendToBinLoader(ip: target, payload: data) }
-            addLog("payload", "отправлен \(url.lastPathComponent) (\(data.count) Б)")
-            showToast("Отправлено: \(url.lastPathComponent)")
+            addLog("payload", L("отправлен \(url.lastPathComponent) (\(data.count) Б)", "sent \(url.lastPathComponent) (\(data.count) B)"))
+            showToast(L("Отправлено: \(url.lastPathComponent)", "Sent: \(url.lastPathComponent)"))
         } catch {
-            showToast("Ошибка: \(shortError(error))")
+            showToast(L("Ошибка: \(shortError(error))", "Error: \(shortError(error))"))
         }
     }
 
@@ -465,22 +481,22 @@ final class AppModel: ObservableObject {
     func launch(_ g: GameTitle) async {
         let target = ip
         guard let p = payload else {
-            showToast("Нужен активный payload (Система → Payload)")
+            showToast(L("Нужен активный payload (Система → Payload)", "An active payload is required (System → Payload)"))
             return
         }
         let current = p.titleId
         let res: PayloadClient.LaunchResult
         if !current.isEmpty && current != g.id {
-            addLog("launch", "переключение \(current) → \(g.id)")
+            addLog("launch", L("переключение \(current) → \(g.id)", "switching \(current) → \(g.id)"))
             res = await runBlockingNoThrow { PayloadClient.switchGame(ip: target, titleId: g.id, currentTitleId: current) }
         } else if current == g.id {
-            showToast("Эта игра уже запущена")
+            showToast(L("Эта игра уже запущена", "This game is already running"))
             return
         } else {
-            addLog("launch", "запуск \(g.id)")
+            addLog("launch", L("запуск \(g.id)", "launching \(g.id)"))
             res = await runBlockingNoThrow { PayloadClient.launch(ip: target, titleId: g.id) }
         }
-        addLog("launch", "ответ: ok=\(res.ok) code=\(res.code) err=\(res.error) \(res.diag)")
+        addLog("launch", L("ответ: ok=\(res.ok) code=\(res.code) err=\(res.error) \(res.diag)", "reply: ok=\(res.ok) code=\(res.code) err=\(res.error) \(res.diag)"))
         if !res.ok {
             showToast(launchErrorText(res))
             return
@@ -490,22 +506,22 @@ final class AppModel: ObservableObject {
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             await refreshPayload()
             if payload?.titleId == g.id {
-                showToast("Запущено: \(g.name)")
-                notify("Игра запущена", g.name)
+                showToast(L("Запущено: \(g.name)", "Launched: \(g.name)"))
+                notify(L("Игра запущена", "Game launched"), g.name)
                 return
             }
         }
-        showToast("Консоль приняла команду, но запуск не подтверждён")
+        showToast(L("Консоль приняла команду, но запуск не подтверждён", "The console accepted the command, but the launch is not confirmed"))
     }
 
     private func launchErrorText(_ r: PayloadClient.LaunchResult) -> String {
         switch r.error {
-        case "current_changed": return "Текущая игра изменилась — ничего не запущено"
-        case "close_failed": return "Не удалось закрыть текущую игру — ничего не запущено"
-        case "no_reply": return "Payload не ответил"
-        case "bad_reply": return "Непонятный ответ payload"
-        case "": return "Консоль отклонила запуск (код \(r.code))"
-        default: return "Ошибка запуска: \(r.error)"
+        case "current_changed": return L("Текущая игра изменилась — ничего не запущено", "The current game changed — nothing was launched")
+        case "close_failed": return L("Не удалось закрыть текущую игру — ничего не запущено", "Could not close the current game — nothing was launched")
+        case "no_reply": return L("Payload не ответил", "Payload did not respond")
+        case "bad_reply": return L("Непонятный ответ payload", "Unrecognized payload reply")
+        case "": return L("Консоль отклонила запуск (код \(r.code))", "The console rejected the launch (code \(r.code))")
+        default: return L("Ошибка запуска: \(r.error)", "Launch error: \(r.error)")
         }
     }
 
@@ -515,8 +531,8 @@ final class AppModel: ObservableObject {
         guard !libraryLoading, !target.isEmpty else { return }
         libraryLoading = true
         libraryProgress = 0
-        libraryStatus = games.isEmpty ? "Читаю список игр…" : "Обновляю (\(games.count) в кэше)…"
-        addLog("library", force ? "обновление библиотеки (принудительно)" : "обновление библиотеки")
+        libraryStatus = games.isEmpty ? L("Читаю список игр…", "Reading the game list…") : L("Обновляю (\(games.count) в кэше)…", "Updating (\(games.count) cached)…")
+        addLog("library", force ? L("обновление библиотеки (принудительно)", "library refresh (forced)") : L("обновление библиотеки", "library refresh"))
         let cached = games
         let lastProgress = Box<Date>(.distantPast)
         do {
@@ -530,7 +546,7 @@ final class AppModel: ObservableObject {
                     guard show else { return }
                     Task { @MainActor in
                         self?.libraryProgress = Double(d) / Double(max(t, 1))
-                        self?.libraryStatus = "Читаю библиотеку: \(d) из \(t)"
+                        self?.libraryStatus = L("Читаю библиотеку: \(d) из \(t)", "Reading the library: \(d) of \(t)")
                     }
                 })
             }
@@ -539,12 +555,12 @@ final class AppModel: ObservableObject {
             CoverCache.forgetMisses()
             coverVersion += 1
             libraryStatus = games.isEmpty
-                ? "PS4 ответила, но игр не найдено. Нажмите «Проверить FTP» на Главной."
-                : "Готово: \(games.count)"
-            addLog("library", "готово: \(games.count) тайтлов\n\(res.diag)")
+                ? L("PS4 ответила, но игр не найдено. Нажмите «Проверить FTP» на Главной.", "The PS4 responded, but no games were found. Tap “Check FTP” on the Home tab.")
+                : L("Готово: \(games.count)", "Done: \(games.count)")
+            addLog("library", L("готово: \(games.count) тайтлов\n\(res.diag)", "done: \(games.count) titles\n\(res.diag)"))
         } catch {
-            libraryStatus = "Ошибка: \(shortError(error))"
-            addLog("library", "ошибка: \(shortError(error))")
+            libraryStatus = L("Ошибка: \(shortError(error))", "Error: \(shortError(error))")
+            addLog("library", L("ошибка: \(shortError(error))", "error: \(shortError(error))"))
         }
         libraryLoading = false
         await loadTrophies()
@@ -558,13 +574,13 @@ final class AppModel: ObservableObject {
         let target = ip
         guard !backupBusy, !target.isEmpty else { return }
         backupBusy = true
-        showToast("Копирую сохранения…")
+        showToast(L("Копирую сохранения…", "Copying saves…"))
         do {
             let (dir, n) = try await runBlocking { try ConsoleService.backupSaves(ip: target, titleId: titleId, progress: { _ in }) }
-            addLog("backup", "сохранений скачано: \(n) → \(dir.lastPathComponent)")
-            showToast(n > 0 ? "Скопировано файлов: \(n). Папка «Backups» в Файлах." : "Сохранения не найдены")
+            addLog("backup", L("сохранений скачано: \(n) → \(dir.lastPathComponent)", "saves downloaded: \(n) → \(dir.lastPathComponent)"))
+            showToast(n > 0 ? L("Скопировано файлов: \(n). Папка «Backups» в Файлах.", "Files copied: \(n). See the “Backups” folder in Files.") : L("Сохранения не найдены", "No saves found"))
         } catch {
-            showToast("Ошибка копирования: \(shortError(error))")
+            showToast(L("Ошибка копирования: \(shortError(error))", "Copy error: \(shortError(error))"))
         }
         backupBusy = false
     }
@@ -574,7 +590,7 @@ final class AppModel: ObservableObject {
         let target = ip
         guard !trophiesLoading, !target.isEmpty else { return }
         trophiesLoading = true
-        trophyStatus = "Читаю трофеи…"
+        trophyStatus = L("Читаю трофеи…", "Reading trophies…")
         do {
             let (res, diag) = try await runBlocking { try ConsoleService.loadTrophies(ip: target) }
             if res.schemaRecognized {
@@ -584,13 +600,13 @@ final class AppModel: ObservableObject {
             } else {
                 // Не затираем сохранённые данные пустым результатом.
                 trophyStatus = trophies.schemaRecognized
-                    ? "Не удалось обновить трофеи — показаны сохранённые данные"
-                    : "База трофеев не найдена или схема не распознана"
+                    ? L("Не удалось обновить трофеи — показаны сохранённые данные", "Could not update trophies — showing saved data")
+                    : L("База трофеев не найдена или схема не распознана", "Trophy database not found or its schema is not recognized")
             }
-            addLog("trophies", "наборов: \(res.sets.count)\n\(diag)")
+            addLog("trophies", L("наборов: \(res.sets.count)\n\(diag)", "sets: \(res.sets.count)\n\(diag)"))
         } catch {
-            trophyStatus = "Ошибка: \(shortError(error))"
-            addLog("trophies", "ошибка: \(shortError(error))")
+            trophyStatus = L("Ошибка: \(shortError(error))", "Error: \(shortError(error))")
+            addLog("trophies", L("ошибка: \(shortError(error))", "error: \(shortError(error))"))
         }
         trophiesLoading = false
     }
@@ -600,15 +616,15 @@ final class AppModel: ObservableObject {
         let target = ip
         guard !capturesLoading, !target.isEmpty else { return }
         capturesLoading = true
-        captureStatus = "Ищу фото и видео…"
+        captureStatus = L("Ищу фото и видео…", "Looking for photos and videos…")
         do {
             let list = try await runBlocking { try ConsoleService.scanCaptures(ip: target) }
             captures = list
-            captureStatus = list.isEmpty ? "Захватов не найдено" : "Найдено: \(list.count)"
-            addLog("captures", "найдено \(list.count)")
+            captureStatus = list.isEmpty ? L("Захватов не найдено", "No captures found") : L("Найдено: \(list.count)", "Found: \(list.count)")
+            addLog("captures", L("найдено \(list.count)", "found \(list.count)"))
         } catch {
-            captureStatus = "Ошибка: \(shortError(error))"
-            addLog("captures", "ошибка: \(shortError(error))")
+            captureStatus = L("Ошибка: \(shortError(error))", "Error: \(shortError(error))")
+            addLog("captures", L("ошибка: \(shortError(error))", "error: \(shortError(error))"))
         }
         capturesLoading = false
     }
@@ -643,13 +659,13 @@ final class AppModel: ObservableObject {
         let target = ip
         guard !modsLoading, !target.isEmpty else { return }
         modsLoading = true
-        modsStatus = "Читаю моды…"
+        modsStatus = L("Читаю моды…", "Reading mods…")
         do {
             mods = try await runBlocking { try ConsoleService.scanMods(ip: target) }
             modsStatus = ""
-            addLog("mods", "найдено файлов: \(mods.count)")
+            addLog("mods", L("найдено файлов: \(mods.count)", "files found: \(mods.count)"))
         } catch {
-            modsStatus = "Ошибка: \(shortError(error))"
+            modsStatus = L("Ошибка: \(shortError(error))", "Error: \(shortError(error))")
         }
         modsLoading = false
     }
@@ -664,10 +680,10 @@ final class AppModel: ObservableObject {
             try await runBlocking {
                 try ConsoleService.setModEnabled(ip: target, item: item, enabled: enabled, game: game, allGames: all)
             }
-            addLog("mods", "\(enabled ? "включён" : "выключен"): \(item.path)")
+            addLog("mods", L("\(enabled ? "включён" : "выключен"): \(item.path)", "\(enabled ? "enabled" : "disabled"): \(item.path)"))
         } catch {
-            addLog("mods", "ошибка \(item.path): \(shortError(error))")
-            showToast("Ошибка: \(shortError(error))")
+            addLog("mods", L("ошибка \(item.path): \(shortError(error))", "error \(item.path): \(shortError(error))"))
+            showToast(L("Ошибка: \(shortError(error))", "Error: \(shortError(error))"))
         }
         await loadMods()
     }
@@ -679,11 +695,11 @@ final class AppModel: ObservableObject {
         speedLines = []
         let target = ip
         // 1) Интернет телефона
-        speedLines.append(SpeedLine(title: "Интернет телефона", value: "измеряю…"))
+        speedLines.append(SpeedLine(title: L("Интернет телефона", "Phone internet"), value: L("измеряю…", "measuring…")))
         let phone = await measurePhoneInternet()
         speedLines[0].value = phone
         // 2) Локальная сеть до PS4 (FTP)
-        speedLines.append(SpeedLine(title: "Сеть до PS4", value: "измеряю…"))
+        speedLines.append(SpeedLine(title: L("Сеть до PS4", "Network to PS4"), value: L("измеряю…", "measuring…")))
         let remote = games.first.map { "/user/app/\($0.id)/app.pkg" } ?? "/system_data/priv/mms/app.db"
         let lan: String = (try? await runBlocking {
             let f = FtpClient(host: target)
@@ -692,21 +708,21 @@ final class AppModel: ObservableObject {
             let start = Date()
             let bytes = try f.downloadLimited(remote, maxBytes: 32 * 1024 * 1024)
             let sec = max(Date().timeIntervalSince(start), 0.001)
-            if bytes < 256 * 1024 { return "файл слишком мал для измерения" }
-            return String(format: "%.1f Мбит/с (%@)", Double(bytes) * 8 / sec / 1_000_000, formatBytes(bytes))
-        }) ?? "ошибка измерения"
+            if bytes < 256 * 1024 { return L("файл слишком мал для измерения", "file is too small to measure") }
+            return String(format: L("%.1f Мбит/с (%@)", "%.1f Mbps (%@)"), Double(bytes) * 8 / sec / 1_000_000, formatBytes(bytes))
+        }) ?? L("ошибка измерения", "measurement error")
         speedLines[1].value = lan
         // 3) Интернет PS4 через payload
-        speedLines.append(SpeedLine(title: "Интернет PS4 (через payload)", value: payload == nil ? "нужен payload" : "измеряю…"))
+        speedLines.append(SpeedLine(title: L("Интернет PS4 (через payload)", "PS4 internet (via payload)"), value: payload == nil ? L("нужен payload", "payload required") : L("измеряю…", "measuring…")))
         if payload != nil {
             let r = await runBlockingNoThrow {
                 PayloadClient.speedTest(ip: target, host: "cachefly.cachefly.net", port: 80,
                                         path: "/100mb.test", maxBytes: 32 * 1024 * 1024, timeoutMs: 15000, progress: nil)
             }
-            if !r.error.isEmpty { speedLines[2].value = "ошибка: \(r.error)" }
+            if !r.error.isEmpty { speedLines[2].value = L("ошибка: \(r.error)", "error: \(r.error)") }
             else {
                 let sec = max(Double(r.elapsedMs) / 1000, 0.001)
-                speedLines[2].value = String(format: "%.1f Мбит/с · задержка %lld мс", Double(r.bytes) * 8 / sec / 1_000_000, r.latencyMs)
+                speedLines[2].value = String(format: L("%.1f Мбит/с · задержка %lld мс", "%.1f Mbps · latency %lld ms"), Double(r.bytes) * 8 / sec / 1_000_000, r.latencyMs)
             }
         }
         speedRunning = false
@@ -718,9 +734,9 @@ final class AppModel: ObservableObject {
         do {
             let (data, _) = try await URLSession.shared.data(from: url)
             let sec = max(Date().timeIntervalSince(start), 0.001)
-            return String(format: "%.1f Мбит/с (%@)", Double(data.count) * 8 / sec / 1_000_000, formatBytes(Int64(data.count)))
+            return String(format: L("%.1f Мбит/с (%@)", "%.1f Mbps (%@)"), Double(data.count) * 8 / sec / 1_000_000, formatBytes(Int64(data.count)))
         } catch {
-            return "нет данных: \(shortError(error))"
+            return L("нет данных: \(shortError(error))", "no data: \(shortError(error))")
         }
     }
 
@@ -814,9 +830,9 @@ final class AppModel: ObservableObject {
         payloadsLoading = true
         do {
             remotePayloads = try await runBlocking { try ConsoleService.scanPayloads(ip: target) }
-            addLog("payloads", "на PS4 найдено: \(remotePayloads.count)")
+            addLog("payloads", L("на PS4 найдено: \(remotePayloads.count)", "found on PS4: \(remotePayloads.count)"))
         } catch {
-            addLog("payloads", "ошибка поиска: \(shortError(error))")
+            addLog("payloads", L("ошибка поиска: \(shortError(error))", "search error: \(shortError(error))"))
         }
         payloadsLoading = false
     }
@@ -827,15 +843,15 @@ final class AppModel: ObservableObject {
         let dest = payloadsDir.appendingPathComponent(url.lastPathComponent)
         do {
             if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 32 * 1024 * 1024 {
-                showToast("Файл больше 32 МБ")
+                showToast(L("Файл больше 32 МБ", "File is larger than 32 MB"))
                 return
             }
             try? FileManager.default.removeItem(at: dest)
             try FileManager.default.copyItem(at: url, to: dest)
             loadLocalPayloads()
-            showToast("Добавлено: \(url.lastPathComponent)")
+            showToast(L("Добавлено: \(url.lastPathComponent)", "Added: \(url.lastPathComponent)"))
         } catch {
-            showToast("Не удалось добавить: \(shortError(error))")
+            showToast(L("Не удалось добавить: \(shortError(error))", "Could not add: \(shortError(error))"))
         }
     }
 
@@ -846,7 +862,7 @@ final class AppModel: ObservableObject {
 
     func sendPayloadFile(_ f: PayloadFile) async {
         let target = ip
-        guard connected, !target.isEmpty else { showToast("Сначала подключитесь к PS4"); return }
+        guard connected, !target.isEmpty else { showToast(L("Сначала подключитесь к PS4", "Connect to your PS4 first")); return }
         if payloadSending != nil { return }
         payloadSending = f.id
         defer { payloadSending = nil }
@@ -857,7 +873,7 @@ final class AppModel: ObservableObject {
             } else {
                 data = try Data(contentsOf: URL(fileURLWithPath: f.path))
             }
-            if data.isEmpty { throw NetError("Файл пуст") }
+            if data.isEmpty { throw NetError(L("Файл пуст", "File is empty")) }
             var port = 9090
             do {
                 try await runBlocking { try PayloadClient.sendToBinLoader(ip: target, payload: data, port: 9090) }
@@ -866,21 +882,21 @@ final class AppModel: ObservableObject {
                 try await runBlocking { try PayloadClient.sendToBinLoader(ip: target, payload: data, port: 9021) }
                 port = 9021
             }
-            addLog("payloads", "отправлен \(f.name) (\(data.count) Б) на порт \(port)")
-            showToast("Отправлено: \(payloadName(f))")
+            addLog("payloads", L("отправлен \(f.name) (\(data.count) Б) на порт \(port)", "sent \(f.name) (\(data.count) B) to port \(port)"))
+            showToast(L("Отправлено: \(payloadName(f))", "Sent: \(payloadName(f))"))
         } catch {
-            addLog("payloads", "ошибка отправки \(f.name): \(shortError(error))")
-            showToast("Ошибка: \(shortError(error))")
+            addLog("payloads", L("ошибка отправки \(f.name): \(shortError(error))", "error sending \(f.name): \(shortError(error))"))
+            showToast(L("Ошибка: \(shortError(error))", "Error: \(shortError(error))"))
         }
     }
 
     func runDiagnostics() async {
         let t = ip.trimmingCharacters(in: .whitespaces)
-        if t.isEmpty { showToast("Сначала укажите IP"); return }
+        if t.isEmpty { showToast(L("Сначала укажите IP", "Enter the IP first")); return }
         diagBusy = true
         let d = await runBlockingNoThrow { ConsoleService.diagnoseFtp(ip: t) }
         addLog("diag", d)
-        diagText = technicalReport() + "\n\nFTP-диагностика:\n" + d
+        diagText = technicalReport() + L("\n\nFTP-диагностика:\n", "\n\nFTP diagnostics:\n") + d
         diagBusy = false
     }
 
@@ -894,15 +910,15 @@ final class AppModel: ObservableObject {
         let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
         lines.append("HEN Companion iOS v\(v)")
         lines.append("iOS \(UIDevice.current.systemVersion), \(UIDevice.current.model)")
-        lines.append("IP консоли: \(mask(ip))")
-        lines.append("Подключено: \(connected ? "да" : "нет")")
-        lines.append("HEN: \(hen.known ? hen.badge : "не определён") · баннер: \(hen.banner)")
+        lines.append(L("IP консоли: \(mask(ip))", "Console IP: \(mask(ip))"))
+        lines.append(L("Подключено: \(connected ? "да" : "нет")", "Connected: \(connected ? "yes" : "no")"))
+        lines.append(L("HEN: \(hen.known ? hen.badge : "не определён") · баннер: \(hen.banner)", "HEN: \(hen.known ? hen.badge : "unknown") · banner: \(hen.banner)"))
         if let p = payload {
-            lines.append("Payload: \(p.version) · прошивка \(p.firmware) · модель \(p.model) · игра \(p.titleId)")
-        } else { lines.append("Payload: не отвечает") }
-        lines.append("Библиотека: \(games.count) · трофеев-наборов: \(trophies.sets.count) · захватов: \(captures.count) · модов: \(mods.count)")
+            lines.append(L("Payload: \(p.version) · прошивка \(p.firmware) · модель \(p.model) · игра \(p.titleId)", "Payload: \(p.version) · firmware \(p.firmware) · model \(p.model) · game \(p.titleId)"))
+        } else { lines.append(L("Payload: не отвечает", "Payload: not responding")) }
+        lines.append(L("Библиотека: \(games.count) · трофеев-наборов: \(trophies.sets.count) · захватов: \(captures.count) · модов: \(mods.count)", "Library: \(games.count) · trophy sets: \(trophies.sets.count) · captures: \(captures.count) · mods: \(mods.count)"))
         lines.append("")
-        lines.append("Журнал:")
+        lines.append(L("Журнал:", "Log:"))
         let df = DateFormatter()
         df.dateFormat = "dd.MM HH:mm:ss"
         for e in log.prefix(60).reversed() {
@@ -923,7 +939,7 @@ final class AppModel: ObservableObject {
         }
         thumbCache.removeAllObjects()
         coverVersion += 1
-        showToast("Кэш очищен")
+        showToast(L("Кэш очищен", "Cache cleared"))
     }
 }
 

@@ -19,14 +19,14 @@ final class PkgServer {
         self.fileURL = fileURL
         let attrs = try FileManager.default.attributesOfItem(atPath: fileURL.path)
         self.fileSize = (attrs[.size] as? NSNumber)?.int64Value ?? 0
-        if fileSize <= 0 { throw NetError("Файл пуст или недоступен") }
+        if fileSize <= 0 { throw NetError(L("Файл пуст или недоступен", "File is empty or unavailable")) }
     }
 
     deinit { stop() }
 
     func start() throws {
         let s = socket(AF_INET, SOCK_STREAM, 0)
-        guard s >= 0 else { throw NetError("Не удалось создать сервер") }
+        guard s >= 0 else { throw NetError(L("Не удалось создать сервер", "Could not create the server")) }
         var yes: Int32 = 1
         setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
         setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size))

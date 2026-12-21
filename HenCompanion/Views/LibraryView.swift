@@ -3,12 +3,26 @@ import SwiftUI
 struct LibraryView: View {
     @EnvironmentObject var app: AppModel
     enum Tab: String, CaseIterable, Identifiable {
-        case games = "Игры", apps = "Приложения", all = "Все"
+        case games, apps, all
         var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .games: return L("Игры", "Games")
+            case .apps: return L("Приложения", "Apps")
+            case .all: return L("Все", "All")
+            }
+        }
     }
     enum SortMode: String, CaseIterable, Identifiable {
-        case ps4 = "Как на PS4", name = "По имени", size = "По размеру"
+        case ps4, name, size
         var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .ps4: return L("Как на PS4", "As on PS4")
+            case .name: return L("По имени", "By name")
+            case .size: return L("По размеру", "By size")
+            }
+        }
     }
     @State private var tab = Tab.games
     @State private var sort = SortMode.ps4
@@ -38,8 +52,8 @@ struct LibraryView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                Picker("Раздел", selection: $tab) {
-                    ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
+                Picker(L("Раздел", "Section"), selection: $tab) {
+                    ForEach(Tab.allCases) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
 
@@ -52,14 +66,14 @@ struct LibraryView: View {
 
                 if app.games.isEmpty && !app.libraryLoading {
                     NotConnectedView(text: app.connected
-                                     ? "Библиотека пуста. Потяните вниз или нажмите «Обновить»."
-                                     : "Подключитесь к PS4 на вкладке «Главная», чтобы увидеть игры.")
+                                     ? L("Библиотека пуста. Потяните вниз или нажмите «Обновить».", "The library is empty. Pull down or tap “Refresh”.")
+                                     : L("Подключитесь к PS4 на вкладке «Главная», чтобы увидеть игры.", "Connect to your PS4 on the Home tab to see your games."))
                     if !app.libraryStatus.isEmpty {
                         Text(app.libraryStatus).font(.footnote).foregroundColor(app.theme.warn).multilineTextAlignment(.center)
                     }
                 } else {
                     let list = filtered
-                    Text("\(list.count) шт.").font(.caption).foregroundColor(app.theme.muted)
+                    Text(L("\(list.count) шт.", "\(list.count) items")).font(.caption).foregroundColor(app.theme.muted)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 12)], spacing: 14) {
                         ForEach(list) { g in
@@ -73,20 +87,20 @@ struct LibraryView: View {
         }
         .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
-        .navigationTitle("Библиотека")
+        .navigationTitle(L("Библиотека", "Library"))
         .navigationDestination(for: GameTitle.self) { GameDetailView(gameId: $0.id) }
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: "Название или ID")
+        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Название или ID", "Title or ID"))
         .refreshable { await app.loadLibrary(force: false) }
         .toolbar {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Button { onlyFav.toggle() } label: { Image(systemName: onlyFav ? "star.fill" : "star") }
                 Menu {
-                    Picker("Сортировка", selection: $sort) {
-                        ForEach(SortMode.allCases) { Text($0.rawValue).tag($0) }
+                    Picker(L("Сортировка", "Sort"), selection: $sort) {
+                        ForEach(SortMode.allCases) { Text($0.title).tag($0) }
                     }
-                    Button { Task { await app.loadLibrary(force: false) } } label: { Label("Обновить", systemImage: "arrow.clockwise") }
-                    Button { Task { await app.loadLibrary(force: true) } } label: { Label("Обновить полностью", systemImage: "arrow.triangle.2.circlepath") }
-                    Button { shareLibrary() } label: { Label("Поделиться библиотекой", systemImage: "square.and.arrow.up") }
+                    Button { Task { await app.loadLibrary(force: false) } } label: { Label(L("Обновить", "Refresh"), systemImage: "arrow.clockwise") }
+                    Button { Task { await app.loadLibrary(force: true) } } label: { Label(L("Обновить полностью", "Full refresh"), systemImage: "arrow.triangle.2.circlepath") }
+                    Button { shareLibrary() } label: { Label(L("Поделиться библиотекой", "Share library"), systemImage: "square.and.arrow.up") }
                 } label: { Image(systemName: "ellipsis.circle") }
             }
         }
@@ -139,8 +153,8 @@ struct LibraryShareImage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Библиотека PS4 — \(name)").font(.title2.bold()).foregroundColor(.white)
-            Text("Игр и приложений: \(count)").foregroundColor(theme.muted)
+            Text(L("Библиотека PS4 — \(name)", "PS4 library — \(name)")).font(.title2.bold()).foregroundColor(.white)
+            Text(L("Игр и приложений: \(count)", "Games and apps: \(count)")).foregroundColor(theme.muted)
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(96), spacing: 8), count: 5), spacing: 8) {
                 ForEach(games) { g in
                     Group {
@@ -180,7 +194,7 @@ struct GameDetailView: View {
 
                     HStack(spacing: 10) {
                         launchButton(g)
-                        SecondaryButton(title: app.favorites.contains(g.id) ? "Убрать из избранного" : "В избранное",
+                        SecondaryButton(title: app.favorites.contains(g.id) ? L("Убрать из избранного", "Remove from favorites") : L("В избранное", "Add to favorites"),
                                         icon: app.favorites.contains(g.id) ? "star.fill" : "star") {
                             app.toggleFavorite(g.id)
                         }
@@ -188,45 +202,45 @@ struct GameDetailView: View {
 
                     Card {
                         VStack(spacing: 8) {
-                            if g.dbOnly == true { KeyValueRow(key: "Статус", value: "есть в базе, файлов игры на консоли нет") }
-                            if !g.version.isEmpty { KeyValueRow(key: "Версия", value: g.version) }
-                            if !g.category.isEmpty { KeyValueRow(key: "Категория", value: g.category) }
-                            if g.sizeBytes > 0 { KeyValueRow(key: "Базовый пакет", value: formatBytes(g.sizeBytes)) }
-                            if g.patchSizeBytes > 0 { KeyValueRow(key: "Патч", value: formatBytes(g.patchSizeBytes)) }
+                            if g.dbOnly == true { KeyValueRow(key: L("Статус", "Status"), value: L("есть в базе, файлов игры на консоли нет", "in the database, but the game files are not on the console")) }
+                            if !g.version.isEmpty { KeyValueRow(key: L("Версия", "Version"), value: g.version) }
+                            if !g.category.isEmpty { KeyValueRow(key: L("Категория", "Category"), value: g.category) }
+                            if g.sizeBytes > 0 { KeyValueRow(key: L("Базовый пакет", "Base package"), value: formatBytes(g.sizeBytes)) }
+                            if g.patchSizeBytes > 0 { KeyValueRow(key: L("Патч", "Patch"), value: formatBytes(g.patchSizeBytes)) }
                             if g.dlcSizeBytes > 0 { KeyValueRow(key: "DLC (\(g.dlcCount))", value: formatBytes(g.dlcSizeBytes)) }
-                            if g.displaySize > 0 { KeyValueRow(key: "Всего", value: formatBytes(g.displaySize)) }
+                            if g.displaySize > 0 { KeyValueRow(key: L("Всего", "Total"), value: formatBytes(g.displaySize)) }
                             let secs = app.monitoredSeconds(g.id)
-                            KeyValueRow(key: "Время (отслеживается приложением)", value: secs > 0 ? formatDuration(secs) : "нет данных")
+                            KeyValueRow(key: L("Время (отслеживается приложением)", "Time (tracked by the app)"), value: secs > 0 ? formatDuration(secs) : L("нет данных", "no data"))
                         }
                     }
 
                     if let t = trophySet {
                         Card {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("Трофеи").font(.headline).foregroundColor(app.theme.text)
+                                Text(L("Трофеи", "Trophies")).font(.headline).foregroundColor(app.theme.text)
                                 ProgressView(value: Double(t.progress) / 100)
-                                Text("\(t.unlocked) из \(t.total) · \(t.progress)%").font(.subheadline).foregroundColor(app.theme.muted)
+                                Text(L("\(t.unlocked) из \(t.total) · \(t.progress)%", "\(t.unlocked) of \(t.total) · \(t.progress)%")).font(.subheadline).foregroundColor(app.theme.muted)
                                 NavigationLink { TrophySetDetailView(setId: t.id) } label: {
-                                    Text("Открыть список трофеев").foregroundColor(app.theme.accent)
+                                    Text(L("Открыть список трофеев", "Open trophy list")).foregroundColor(app.theme.accent)
                                 }
                             }
                         }
                     }
 
-                    PrimaryButton(title: app.backupBusy ? "Копирую…" : "Резервная копия сохранений", icon: "externaldrive.fill.badge.timemachine") {
+                    PrimaryButton(title: app.backupBusy ? L("Копирую…", "Copying…") : L("Резервная копия сохранений", "Back up saves"), icon: "externaldrive.fill.badge.timemachine") {
                         Task { await app.backupSaves(titleId: g.id) }
                     }
-                    Text("Копии сохраняются в приложении «Файлы» → HEN Companion → Backups.")
+                    Text(L("Копии сохраняются в приложении «Файлы» → HEN Companion → Backups.", "Backups are stored in the Files app → HEN Companion → Backups."))
                         .font(.caption).foregroundColor(app.theme.muted)
                 }
                 .padding()
             } else {
-                NotConnectedView(text: "Игра не найдена в библиотеке")
+                NotConnectedView(text: L("Игра не найдена в библиотеке", "Game not found in the library"))
             }
         }
         .tabBarInset()
         .background(app.theme.bg.ignoresSafeArea())
-        .navigationTitle("Игра")
+        .navigationTitle(L("Игра", "Game"))
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(confirmTitle, isPresented: $confirmLaunch, titleVisibility: .visible) {
             Button(confirmButton) {
@@ -235,7 +249,7 @@ struct GameDetailView: View {
                     Task { await app.launch(g); launching = false }
                 }
             }
-            Button("Отмена", role: .cancel) {}
+            Button(L("Отмена", "Cancel"), role: .cancel) {}
         } message: { Text(confirmMessage) }
     }
 
@@ -244,28 +258,28 @@ struct GameDetailView: View {
     private func launchButton(_ g: GameTitle) -> some View {
         let switching = !currentId.isEmpty && currentId != g.id
         let already = currentId == g.id
-        return PrimaryButton(title: launching ? "Запускаю…" : (already ? "Уже запущена" : (switching ? "Переключить" : "Открыть")),
+        return PrimaryButton(title: launching ? L("Запускаю…", "Launching…") : (already ? L("Уже запущена", "Already running") : (switching ? L("Переключить", "Switch") : L("Открыть", "Open"))),
                              icon: switching ? "arrow.left.arrow.right" : "play.fill") {
-            if app.payload == nil { app.showToast("Нужен активный payload (Ещё → Система)"); return }
-            if already { app.showToast("Эта игра уже запущена"); return }
+            if app.payload == nil { app.showToast(L("Нужен активный payload (Ещё → Система)", "An active payload is required (More → System)")); return }
+            if already { app.showToast(L("Эта игра уже запущена", "This game is already running")); return }
             confirmLaunch = true
         }
     }
 
     private var confirmTitle: String {
         let cur = currentId
-        if !cur.isEmpty && cur != gameId { return "Переключить игру?" }
-        return "Открыть игру на PS4?"
+        if !cur.isEmpty && cur != gameId { return L("Переключить игру?", "Switch game?") }
+        return L("Открыть игру на PS4?", "Open the game on the PS4?")
     }
     private var confirmButton: String {
         let cur = currentId
-        return (!cur.isEmpty && cur != gameId) ? "Закрыть текущую и открыть" : "Открыть"
+        return (!cur.isEmpty && cur != gameId) ? L("Закрыть текущую и открыть", "Close current and open") : L("Открыть", "Open")
     }
     private var confirmMessage: String {
         let cur = currentId
         if !cur.isEmpty && cur != gameId {
-            return "Сейчас запущена «\(app.gameName(cur))». Она будет закрыта, затем откроется «\(game?.name ?? gameId)». Несохранённый прогресс будет потерян."
+            return L("Сейчас запущена «\(app.gameName(cur))». Она будет закрыта, затем откроется «\(game?.name ?? gameId)». Несохранённый прогресс будет потерян.", "“\(app.gameName(cur))” is running now. It will be closed and then “\(game?.name ?? gameId)” will open. Unsaved progress will be lost.")
         }
-        return "Будет запущена «\(game?.name ?? gameId)»."
+        return L("Будет запущена «\(game?.name ?? gameId)».", "“\(game?.name ?? gameId)” will be launched.")
     }
 }

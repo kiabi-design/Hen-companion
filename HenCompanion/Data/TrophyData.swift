@@ -354,29 +354,29 @@ enum TrophyReader {
     static func read(dbURL: URL, userId: String, diag: inout String) throws -> TrophyData.Result {
         let db = try SQLiteDB(path: dbURL.path)
         let tables = db.tables()
-        diag += "таблицы: \(tables.joined(separator: ", "))\n"
+        diag += L("таблицы: \(tables.joined(separator: ", "))\n", "tables: \(tables.joined(separator: ", "))\n")
         let titleTable = pickTable(tables, "trophy_title")
         let flagTable = pickTable(tables, "trophy_flag")
         if titleTable == nil && flagTable == nil {
-            diag += "нет таблиц trophy_title/trophy_flag\n"
+            diag += L("нет таблиц trophy_title/trophy_flag\n", "no trophy_title/trophy_flag tables\n")
             return TrophyData.Result()
         }
         var titleRows: [TrophyData.Row] = []
         var flagRows: [TrophyData.Row] = []
         if let t = titleTable {
-            diag += "\(t) колонки: \(db.columns(of: t).joined(separator: ", "))\n"
+            diag += L("\(t) колонки: \(db.columns(of: t).joined(separator: ", "))\n", "\(t) columns: \(db.columns(of: t).joined(separator: ", "))\n")
             titleRows = try db.query("SELECT * FROM \"\(t)\"", maxRows: 30000).rows
-            diag += "\(t): \(titleRows.count) строк\n"
+            diag += L("\(t): \(titleRows.count) строк\n", "\(t): \(titleRows.count) rows\n")
         }
         if let f = flagTable {
-            diag += "\(f) колонки: \(db.columns(of: f).joined(separator: ", "))\n"
+            diag += L("\(f) колонки: \(db.columns(of: f).joined(separator: ", "))\n", "\(f) columns: \(db.columns(of: f).joined(separator: ", "))\n")
             flagRows = try db.query("SELECT * FROM \"\(f)\"", maxRows: 30000).rows
-            diag += "\(f): \(flagRows.count) строк\n"
+            diag += L("\(f): \(flagRows.count) строк\n", "\(f): \(flagRows.count) rows\n")
             var shown = 0
             for row in flagRows where shown < 3 {
                 let tcols = row.keys.sorted().filter { $0.contains("time") || $0.contains("stamp") || $0.contains("date") || $0.contains("unlock") }
                 if tcols.isEmpty { continue }
-                diag += "пример: " + tcols.map { "\($0)=\(row[$0]?.string ?? "")" }.joined(separator: " ") + "\n"
+                diag += L("пример: ", "example: ") + tcols.map { "\($0)=\(row[$0]?.string ?? "")" }.joined(separator: " ") + "\n"
                 shown += 1
             }
         }

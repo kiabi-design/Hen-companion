@@ -170,7 +170,7 @@ enum PluginsIni {
         if scopes(out, file: file).contains("default") {
             // Исключить одну игру из [default] нельзя: переносим плагин в секции остальных игр.
             let others = allGames.filter { $0.caseInsensitiveCompare(id) != .orderedSame }
-            if others.isEmpty { throw NetError("Сначала загрузите библиотеку игр") }
+            if others.isEmpty { throw NetError(L("Сначала загрузите библиотеку игр", "Load the game library first")) }
             out = turnOff(out, file: file, section: "default")
             for other in others { out = add(out, file: file, path: path, section: other) }
         }
@@ -206,18 +206,16 @@ struct FileNode: Identifiable, Hashable {
 
 func formatBytes(_ b: Int64) -> String {
     if b < 0 { return "—" }
-    let f = ByteCountFormatter()
-    f.countStyle = .file
-    f.allowedUnits = [.useBytes, .useKB, .useMB, .useGB, .useTB]
-    return f.string(fromByteCount: b)
+    return b.formatted(.byteCount(style: .file, allowedUnits: [.bytes, .kb, .mb, .gb, .tb])
+        .locale(AppLanguage.locale))
 }
 
 func formatDuration(_ seconds: Int64) -> String {
     if seconds < 0 { return "—" }
     let d = seconds / 86400, h = (seconds % 86400) / 3600, m = (seconds % 3600) / 60
-    if d > 0 { return "\(d) д \(h) ч" }
-    if h > 0 { return "\(h) ч \(m) мин" }
-    return "\(m) мин"
+    if d > 0 { return L("\(d) д \(h) ч", "\(d) d \(h) h") }
+    if h > 0 { return L("\(h) ч \(m) мин", "\(h) h \(m) min") }
+    return L("\(m) мин", "\(m) min")
 }
 
 func joinPath(_ dir: String, _ name: String) -> String {
@@ -248,8 +246,8 @@ enum ThemeKind: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .ps5: return "PS5 — электрик-синий"
-        case .ps4: return "PS4 — минимализм"
+        case .ps5: return L("PS5 — электрик-синий", "PS5 — electric blue")
+        case .ps4: return L("PS4 — минимализм", "PS4 — minimal")
         case .vice: return "Vice Neon"
         }
     }

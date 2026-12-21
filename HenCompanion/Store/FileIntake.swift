@@ -16,7 +16,7 @@ extension AppModel {
                 // Исходный файл удаляется после выхода из замыкания, поэтому копируем здесь.
                 let copy = source.flatMap { Self.copyToTemporary($0, suggested: suggested) }
                 Task { @MainActor in
-                    guard let url = copy else { self?.showToast("Не удалось прочитать файл"); return }
+                    guard let url = copy else { self?.showToast(L("Не удалось прочитать файл", "Could not read the file")); return }
                     await self?.receiveFile(url)
                 }
             }
@@ -46,7 +46,7 @@ extension AppModel {
                 incomingPkg = IncomingPkg(url: url)
             } else {
                 removeTemporaryCopy(url)
-                showToast("Устанавливайте по одному .pkg")
+                showToast(L("Устанавливайте по одному .pkg", "Install one .pkg at a time"))
             }
             return
         }
@@ -65,7 +65,7 @@ extension AppModel {
         case "json":
             guard let data = try? Data(contentsOf: url),
                   let json = try? JSONSerialization.jsonObject(with: data) else {
-                showToast("\(name): повреждённый JSON")
+                showToast(L("\(name): повреждённый JSON", "\(name): corrupted JSON"))
                 return
             }
             if (json as? [String: Any])?["mods"] != nil {
@@ -77,12 +77,12 @@ extension AppModel {
         case "xml":
             let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
             guard text.contains("<Patch") else {
-                showToast("\(name): это не файл патча")
+                showToast(L("\(name): это не файл патча", "\(name): this is not a patch file"))
                 return
             }
             folder = "/data/GoldHEN/patches/xml"
         default:
-            showToast("\(name): неизвестный тип файла. Архивы сначала распакуйте.")
+            showToast(L("\(name): неизвестный тип файла. Архивы сначала распакуйте.", "\(name): unknown file type. Extract archives first."))
             return
         }
         await upload(url, to: folder)
@@ -93,17 +93,17 @@ extension AppModel {
     }
 
     private func rejectCheat(_ name: String) {
-        showToast("\(name): имя чита должно быть вида CUSA00000_01.00")
+        showToast(L("\(name): имя чита должно быть вида CUSA00000_01.00", "\(name): a cheat file name must look like CUSA00000_01.00"))
     }
 
     private func upload(_ url: URL, to folder: String) async {
         let target = ip
         let name = url.lastPathComponent
         guard connected, !target.isEmpty else {
-            showToast("Подключитесь к PS4 и перетащите \(name) ещё раз")
+            showToast(L("Подключитесь к PS4 и перетащите \(name) ещё раз", "Connect to your PS4 and drop \(name) again"))
             return
         }
-        showToast("Отправляю \(name)…")
+        showToast(L("Отправляю \(name)…", "Sending \(name)…"))
         do {
             try await runBlocking {
                 let ftp = FtpClient(host: target)
@@ -113,11 +113,11 @@ extension AppModel {
                 try ftp.upload(remotePath: folder + "/" + name, from: url)
             }
             addLog("drop", "\(name) → \(folder)")
-            showToast(folder.hasSuffix("plugins") ? "Плагин загружен. Включите его в «Моды и читы»." : "Загружено в \(folder)")
+            showToast(folder.hasSuffix("plugins") ? L("Плагин загружен. Включите его в «Моды и читы».", "Plugin uploaded. Enable it in “Mods & Cheats”.") : L("Загружено в \(folder)", "Uploaded to \(folder)"))
             await loadMods()
         } catch {
-            addLog("drop", "ошибка \(name): \(shortError(error))")
-            showToast("Ошибка: \(shortError(error))")
+            addLog("drop", L("ошибка \(name): \(shortError(error))", "error \(name): \(shortError(error))"))
+            showToast(L("Ошибка: \(shortError(error))", "Error: \(shortError(error))"))
         }
     }
 }
