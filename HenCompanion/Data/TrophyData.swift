@@ -5,7 +5,7 @@ import Foundation
 enum TrophyData {
     static let platinum = 1, gold = 2, silver = 3, bronze = 4
 
-    struct Item: Identifiable, Hashable {
+    struct Item: Identifiable, Hashable, Codable {
         var id: String = ""
         var name = ""
         var description = ""
@@ -18,7 +18,7 @@ enum TrophyData {
         func hash(into h: inout Hasher) { h.combine(uid) }
     }
 
-    struct TrophySet: Identifiable {
+    struct TrophySet: Identifiable, Codable {
         var id = UUID()
         var userId = ""
         var key = ""
@@ -36,7 +36,7 @@ enum TrophyData {
         var isPlatinumEarned: Bool { gradeUnlocked[1] > 0 }
     }
 
-    struct Result {
+    struct Result: Codable {
         var sets: [TrophySet] = []
         var gradeUnlocked = [Int](repeating: 0, count: 5)
         var gradeTotal = [Int](repeating: 0, count: 5)
