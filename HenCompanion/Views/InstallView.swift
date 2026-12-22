@@ -97,6 +97,10 @@ final class InstallModel: ObservableObject {
             let total = srv.fileSize
             var last: Int64 = 0
             var lastChange = Date()
+            var hadProgress = false      // RPI хотя бы раз отдал прогресс задачи
+            var misses = 0               // подряд ответов без прогресса
+            var lastDone: Int64 = -1
+            var lastDoneChange = Date()
             let deadline = Date().addingTimeInterval(12 * 3600)
             while Date() < deadline && !cancel.withLock({ $0 }) {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -106,6 +110,8 @@ final class InstallModel: ObservableObject {
                         ConsoleService.rpi(ip: ip, path: "/api/get_task_progress", json: "{\"task_id\":\(id)}")
                     }
                 }
+                let served = srv.servedBytes
+                if served != last { last = served; lastChange = Date() }
                 if let p = info, ConsoleService.rpiSucceeded(p),
                    let length = ConsoleService.rpiNumber(p, "length_total"), length > 0,
                    let done = ConsoleService.rpiNumber(p, "transferred_total") {
@@ -113,19 +119,37 @@ final class InstallModel: ObservableObject {
                         set(String(format: L("PS4 сообщила об ошибке 0x%llX", "The PS4 reported error 0x%llX"), code), ok: false)
                         return
                     }
+                    hadProgress = true
+                    misses = 0
+                    if done != lastDone { lastDone = done; lastDoneChange = Date() }
                     progress = Double(min(done, length)) / Double(length)
                     set(L("Устанавливаю \(name): \(formatBytes(done)) из \(formatBytes(length))", "Installing \(name): \(formatBytes(done)) of \(formatBytes(length))"))
                     if done >= length {
-                        set(L("Пакет передан полностью. PS4 завершает установку.", "Package fully transferred. The PS4 is finishing the install."))
+                        progress = 1
+                        set(L("Установка завершена. Проверьте игру на PS4.", "Install complete. Check the game on the PS4."))
+                        log(L("RPI: \(name) установлен", "RPI: \(name) installed"))
+                        return
+                    }
+                    // Прогресс замер, хотя файл уже полностью передан.
+                    if served >= total && Date().timeIntervalSince(lastDoneChange) > 90 {
+                        progress = 1
+                        set(L("Пакет передан. Проверьте установку на PS4.", "Package transferred. Check the install on the PS4."))
                         return
                     }
                 } else {
+                    misses += 1
+                    // Задача исчезла из RPI после того, как шёл прогресс: PS4 закончила установку.
+                    if hadProgress && misses >= 3 {
+                        progress = 1
+                        set(L("Установка завершена. Проверьте игру на PS4.", "Install complete. Check the game on the PS4."))
+                        log(L("RPI: задача \(name) закрыта", "RPI: task for \(name) closed"))
+                        return
+                    }
                     // RPI не отдаёт прогресс: ориентируемся на переданные байты.
-                    let served = srv.servedBytes
-                    if served != last { last = served; lastChange = Date() }
                     progress = Double(min(served, total)) / Double(max(total, 1))
                     set(L("Передаю \(name): \(formatBytes(min(served, total))) из \(formatBytes(total))", "Transferring \(name): \(formatBytes(min(served, total))) of \(formatBytes(total))"))
-                    if served >= total && Date().timeIntervalSince(lastChange) > 60 {
+                    if served >= total && (misses >= 3 || Date().timeIntervalSince(lastChange) > 30) {
+                        progress = 1
                         set(L("Файл передан. Проверьте установку в уведомлениях PS4.", "File transferred. Check the install in the PS4 notifications."))
                         return
                     }
