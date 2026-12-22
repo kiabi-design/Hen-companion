@@ -97,10 +97,6 @@ final class InstallModel: ObservableObject {
             let total = srv.fileSize
             var last: Int64 = 0
             var lastChange = Date()
-            var hadProgress = false      // RPI хотя бы раз отдал прогресс задачи
-            var lastFraction = 0.0       // последний известный прогресс (0...1)
-            var misses = 0               // подряд ответов без прогресса
-            var completeSince: Date?     // с какого момента передача показывает 100%
             let deadline = Date().addingTimeInterval(12 * 3600)
             while Date() < deadline && !cancel.withLock({ $0 }) {
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
@@ -117,32 +113,13 @@ final class InstallModel: ObservableObject {
                         set(String(format: L("PS4 сообщила об ошибке 0x%llX", "The PS4 reported error 0x%llX"), code), ok: false)
                         return
                     }
-                    hadProgress = true
-                    misses = 0
-                    lastFraction = Double(min(done, length)) / Double(length)
-                    progress = lastFraction
+                    progress = Double(min(done, length)) / Double(length)
                     set(L("Устанавливаю \(name): \(formatBytes(done)) из \(formatBytes(length))", "Installing \(name): \(formatBytes(done)) of \(formatBytes(length))"))
                     if done >= length {
-                        // Раздачу не обрываем сразу: даём PS4 спокойно дочитать файл.
-                        if completeSince == nil { completeSince = Date() }
-                        set(L("Пакет передан. PS4 завершает установку…", "Package transferred. The PS4 is finishing the install…"))
-                        if Date().timeIntervalSince(completeSince!) > 20 {
-                            set(L("Пакет передан полностью. PS4 завершает установку.", "Package fully transferred. The PS4 is finishing the install."))
-                            return
-                        }
-                    } else {
-                        completeSince = nil
-                    }
-                } else {
-                    misses += 1
-                    // Задача пропала из RPI уже после полной передачи: PS4 закончила установку.
-                    if hadProgress && lastFraction >= 0.98 && misses >= 8 {
-                        progress = 1
-                        set(L("Установка завершена. Проверьте игру на PS4.", "Install complete. Check the game on the PS4."))
-                        log(L("RPI: задача \(name) закрыта", "RPI: task for \(name) closed"))
+                        set(L("Пакет передан полностью. PS4 завершает установку.", "Package fully transferred. The PS4 is finishing the install."))
                         return
                     }
-                    if hadProgress { continue }
+                } else {
                     // RPI не отдаёт прогресс: ориентируемся на переданные байты.
                     let served = srv.servedBytes
                     if served != last { last = served; lastChange = Date() }
