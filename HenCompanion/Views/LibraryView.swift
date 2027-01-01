@@ -200,6 +200,9 @@ struct GameDetailView: View {
                         }
                     }
 
+                    NavigationLink { GamePluginsView(gameId: g.id) } label: { pluginsCard }
+                        .buttonStyle(.plain)
+
                     Card {
                         VStack(spacing: 8) {
                             if g.dbOnly == true { KeyValueRow(key: L("Статус", "Status"), value: L("есть в базе, файлов игры на консоли нет", "in the database, but the game files are not on the console")) }
@@ -242,6 +245,7 @@ struct GameDetailView: View {
         .background(app.theme.bg.ignoresSafeArea())
         .navigationTitle(L("Игра", "Game"))
         .navigationBarTitleDisplayMode(.inline)
+        .task { if app.connected && app.mods.isEmpty { await app.loadMods() } }
         .confirmationDialog(confirmTitle, isPresented: $confirmLaunch, titleVisibility: .visible) {
             Button(confirmButton) {
                 if let g = game {
@@ -254,6 +258,24 @@ struct GameDetailView: View {
     }
 
     private var currentId: String { app.payload?.titleId ?? "" }
+
+    private var pluginsCard: some View {
+        let all = app.mods.filter { $0.kind == "plugins" }
+        let active = all.filter { $0.isActive(for: gameId) }.count
+        return Card {
+            HStack(spacing: 12) {
+                Image(systemName: "puzzlepiece.extension.fill").foregroundColor(app.theme.accent)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L("Плагины", "Plugins")).font(.headline).foregroundColor(app.theme.text)
+                    Text(all.isEmpty ? L("Включение и выключение для этой игры", "Enable or disable for this game")
+                                     : L("Включено \(active) из \(all.count)", "\(active) of \(all.count) enabled"))
+                        .font(.caption).foregroundColor(app.theme.muted)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").foregroundColor(app.theme.muted)
+            }
+        }
+    }
 
     private func launchButton(_ g: GameTitle) -> some View {
         let switching = !currentId.isEmpty && currentId != g.id
@@ -281,5 +303,88 @@ struct GameDetailView: View {
             return L("Сейчас запущена «\(app.gameName(cur))». Она будет закрыта, затем откроется «\(game?.name ?? gameId)». Несохранённый прогресс будет потерян.", "“\(app.gameName(cur))” is running now. It will be closed and then “\(game?.name ?? gameId)” will open. Unsaved progress will be lost.")
         }
         return L("Будет запущена «\(game?.name ?? gameId)».", "“\(game?.name ?? gameId)” will be launched.")
+    }
+}
+
+private extension ModItem {
+    /// Загрузится ли плагин в этой игре: он в [default] или в секции игры.
+    func isActive(for gameId: String) -> Bool {
+        !isRenamedOff && (scopes.contains("default") || scopes.contains(gameId.lowercased()))
+    }
+}
+
+struct GamePluginsView: View {
+    @EnvironmentObject var app: AppModel
+    let gameId: String
+    @State private var excluding: ModItem?
+
+    private var plugins: [ModItem] {
+        app.mods.filter { $0.kind == "plugins" }.sorted { $0.baseName.lowercased() < $1.baseName.lowercased() }
+    }
+
+    var body: some View {
+        let all = plugins
+        let active = all.filter { $0.isActive(for: gameId) }
+        let inactive = all.filter { !$0.isActive(for: gameId) }
+        return List {
+            if app.modsLoading { ProgressView(L("Читаю…", "Reading…")).listRowBackground(app.theme.card) }
+            if !app.connected { note(L("Подключитесь к PS4 на вкладке «Главная».", "Connect to your PS4 on the Home tab.")) }
+            if !app.modsStatus.isEmpty && !app.modsLoading { note(app.modsStatus) }
+            if all.isEmpty && app.connected && !app.modsLoading && app.modsStatus.isEmpty {
+                note(L("Плагинов нет. Положите файлы .prx в /data/GoldHEN/plugins.", "No plugins. Put .prx files into /data/GoldHEN/plugins."))
+            }
+            if !active.isEmpty {
+                Section(L("Активны (\(active.count))", "Enabled (\(active.count))")) { ForEach(active) { row($0) } }
+            }
+            if !inactive.isEmpty {
+                Section(L("Не активны (\(inactive.count))", "Disabled (\(inactive.count))")) { ForEach(inactive) { row($0) } }
+            }
+            Section {} footer: {
+                Text(L("Изменения записываются в plugins.ini (копия — plugins.ini.bak) и действуют после перезапуска игры. В настройках GoldHEN должен быть включён загрузчик плагинов (Plugins Loader).", "Changes are written to plugins.ini (backup: plugins.ini.bak) and apply after the game is restarted. The Plugins Loader must be enabled in GoldHEN settings."))
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .tabBarInset()
+        .background(app.theme.bg.ignoresSafeArea())
+        .navigationTitle(L("Плагины", "Plugins"))
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await app.loadMods() }
+        .task { if app.connected { await app.loadMods() } }
+        .confirmationDialog(L("Выключить для этой игры?", "Disable for this game?"),
+                            isPresented: Binding(get: { excluding != nil }, set: { if !$0 { excluding = nil } }),
+                            titleVisibility: .visible) {
+            Button(L("Выключить", "Disable"), role: .destructive) {
+                if let m = excluding { set(m, false) }
+                excluding = nil
+            }
+            Button(L("Отмена", "Cancel"), role: .cancel) { excluding = nil }
+        } message: {
+            Text(L("Плагин включён для всех игр. Приложение уберёт его из [default] и пропишет отдельно каждой другой игре из библиотеки. Для игр, установленных позже, его придётся включать вручную.", "This plugin is enabled for all games. The app will remove it from [default] and add it to every other game in the library. For games installed later you will have to enable it manually."))
+        }
+    }
+
+    private func row(_ m: ModItem) -> some View {
+        let on = m.isActive(for: gameId)
+        let everywhere = m.scopes.contains("default")
+        let subtitle = !on ? L("Выключен для этой игры", "Disabled for this game")
+            : (everywhere ? L("Включён для всех игр", "Enabled for all games") : L("Включён для этой игры", "Enabled for this game"))
+        return Toggle(isOn: Binding(get: { on }, set: { value in
+            if !value && everywhere { excluding = m } else { set(m, value) }
+        })) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(m.baseName).foregroundColor(app.theme.text)
+                Text(subtitle).font(.caption).foregroundColor(app.theme.muted)
+            }
+        }
+        .disabled(app.modsBusy || app.modsLoading || !app.connected)
+        .listRowBackground(app.theme.card)
+    }
+
+    private func set(_ m: ModItem, _ enabled: Bool) {
+        Task { await app.setMod(m, enabled: enabled, game: gameId) }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.subheadline).foregroundColor(app.theme.muted).listRowBackground(app.theme.card)
     }
 }

@@ -449,6 +449,7 @@ struct FilesView: View {
     @State private var newFile = false
     @State private var newName = ""
     @State private var pendingUpload: PendingUpload?
+    @State private var dropTargeted = false
 
     private struct PendingUpload {
         let urls: [URL]
@@ -461,7 +462,42 @@ struct FilesView: View {
     }
 
     var body: some View {
-        withSheets(withDialogs(withAlerts(list)))
+        withDrop(withSheets(withDialogs(withAlerts(list))))
+    }
+
+    /// Свой приёмник перекрывает общий из RootView: на этом экране всё идёт в открытую папку.
+    private func withDrop<V: View>(_ content: V) -> some View {
+        content
+            .onDrop(of: [.item, .folder], isTargeted: $dropTargeted) { providers in
+                receiveDrop(providers)
+                return true
+            }
+            .overlay {
+                if dropTargeted {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 16)
+                            .fill(app.theme.bg.opacity(0.85))
+                        RoundedRectangle(cornerRadius: 16)
+                            .strokeBorder(app.theme.accent, style: StrokeStyle(lineWidth: 2, dash: [8]))
+                        Label(L("Отпустите, чтобы загрузить в \(fm.path)", "Drop to upload to \(fm.path)"), systemImage: "square.and.arrow.down")
+                            .foregroundColor(app.theme.text)
+                            .padding()
+                    }
+                    .padding(8)
+                    .allowsHitTesting(false)
+                }
+            }
+    }
+
+    private func receiveDrop(_ providers: [NSItemProvider]) {
+        if fm.ip.isEmpty { app.showToast(L("Сначала подключитесь к PS4", "Connect to your PS4 first")); return }
+        if !fm.busy.isEmpty { app.showToast(L("Дождитесь окончания операции", "Wait for the current operation to finish")); return }
+        // Папку назначения запоминаем сразу: пока копируются файлы, пользователь может уйти дальше.
+        let dir = fm.path
+        DropLoader.load(providers) { urls, failed in
+            if failed > 0 { app.showToast(L("Не удалось прочитать объектов: \(failed)", "Could not read items: \(failed)")) }
+            if !urls.isEmpty { queueUpload(urls, to: dir) }
+        }
     }
 
     private var list: some View {
@@ -579,7 +615,7 @@ struct FilesView: View {
         else { run { await fm.download(n) } }
     }
 
-    private func run(_ work: @escaping () async -> String?) {
+    private func run(_ work: @escaping @MainActor () async -> String?) {
         Task { if let e = await work() { app.showToast(e) } }
     }
 
@@ -589,11 +625,20 @@ struct FilesView: View {
     }
 
     private func queueUpload(_ urls: [URL], to dir: String) {
-        let existing = Set(fm.nodes.map(\.name))
-        if urls.contains(where: { existing.contains($0.lastPathComponent) }) {
-            pendingUpload = PendingUpload(urls: urls, dir: dir)
-        } else {
-            startUpload(PendingUpload(urls: urls, dir: dir))
+        let upload = PendingUpload(urls: urls, dir: dir)
+        run {
+            var existing = Set(fm.nodes.map(\.name))
+            if dir != fm.path {
+                let ip = fm.ip
+                do { existing = Set(try await runBlocking { try ConsoleService.listDirectory(ip: ip, path: dir) }.map(\.name)) }
+                catch {
+                    upload.urls.forEach(removeTemporaryCopy)
+                    return shortError(error)
+                }
+            }
+            if urls.contains(where: { existing.contains($0.lastPathComponent) }) { pendingUpload = upload }
+            else { startUpload(upload) }
+            return nil
         }
     }
 
@@ -884,5 +929,56 @@ private final class MediaPicker: NSObject, PHPickerViewControllerDelegate {
                 } catch { cont.resume(returning: nil) }
             }
         }
+    }
+}
+
+// MARK: - Перетаскивание
+
+private enum DropLoader {
+    /// Загрузку каждого объекта нужно начать прямо в обработчике drop,
+    /// а скопировать — до выхода из замыкания, пока временный файл существует.
+    static func load(_ providers: [NSItemProvider], done: @escaping @MainActor ([URL], Int) -> Void) {
+        let group = DispatchGroup()
+        let lock = NSLock()
+        var urls: [URL] = []
+        var failed = 0
+        for provider in providers {
+            let types = provider.registeredTypeIdentifiers
+            let folderType = types.first { UTType($0)?.conforms(to: .directory) == true }
+            guard let type = folderType ?? types.first else { failed += 1; continue }
+            let suggested = provider.suggestedName
+            group.enter()
+            _ = provider.loadFileRepresentation(forTypeIdentifier: type) { source, _ in
+                let copy = source.flatMap { copyToTemporary($0, suggested: suggested) }
+                lock.lock()
+                if let copy { urls.append(copy) } else { failed += 1 }
+                lock.unlock()
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) {
+            let result = urls, errors = failed
+            Task { @MainActor in done(result, errors) }
+        }
+    }
+
+    private static func copyToTemporary(_ source: URL, suggested: String?) -> URL? {
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        _ = fm.fileExists(atPath: source.path, isDirectory: &isDir)
+        var name = source.lastPathComponent
+        if let s = suggested, !s.isEmpty {
+            if isDir.boolValue || !(s as NSString).pathExtension.isEmpty { name = s }
+            else if !source.pathExtension.isEmpty { name = s + "." + source.pathExtension }
+            else { name = s }
+        }
+        name = name.replacingOccurrences(of: "/", with: "_")
+        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
+        let dest = dir.appendingPathComponent(name)
+        do {
+            try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            try fm.copyItem(at: source, to: dest)
+            return dest
+        } catch { return nil }
     }
 }
